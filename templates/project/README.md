@@ -6,6 +6,7 @@ Files copied once into a new project. Each project then adapts them; improvement
 |---|---|---|
 | `.claude/settings.json` | `.claude/settings.json` | Declares the `agent-kitchen` marketplace, enables the `kitchen` plugin, sets `acceptEdits` and the command allowlist for unattended runs |
 | `gitignore.snippet` | append to `.gitignore` | Keeps the run log, agent memory and local settings out of git |
+| `docs/roadmap.md` from `templates/roadmap.md` | `docs/roadmap.md` | Stages in order with their status; lets `/kitchen:run` pick the next stage and hand over to the brain when there is none |
 | `prettierignore.snippet` | append to `.prettierignore` | Keeps kitchen-managed stage files out of `format:check`: they are edited between runs and a trailing blank line must not fail the checks |
 
 ## Scripts the kitchen expects
@@ -16,6 +17,10 @@ Besides the checks (`format:check`, `lint`, `typecheck`, `test`, `build`):
 |---|---|---|
 | `format:file` | `prettier --write` | Formats only the files passed to it; `pnpm format <file>` formats the whole project and can touch files outside the step |
 | `test:repeat` | `vitest run && vitest run && vitest run && vitest run && vitest run` | Plans ask for the suite to pass several times in a row; shell loops cannot be pre-approved, a script can |
+
+## Status line
+
+`settings.json` sets a status line that shows what the kitchen is doing, refreshed every second: the running subagent with its sub-step and elapsed time, the chef working, a question waiting for you, or a finished stage. `kitchen-log` copies the script into `.kitchen/statusline.mjs` on every start and status, so it follows the plugin version. A status line in your user settings is overridden in this project.
 
 ## Adapting the allowlist
 

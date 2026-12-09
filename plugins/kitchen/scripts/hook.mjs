@@ -37,7 +37,7 @@ const running = () => readJson(runningFile) ?? {};
 // Attribute them to the running subagent(s) when there are any, and say that the attribution is inferred.
 function attributedAgent() {
     if (input.agent_type) return { agent: input.agent_type };
-    const types = [...new Set(Object.values(running()))];
+    const types = [...new Set(Object.values(running()).map((r) => r.type ?? r))];
     return types.length ? { agent: types.join("+"), attributed: "inferred" } : { agent: "chef" };
 }
 
@@ -137,7 +137,7 @@ try {
 
         // Concern 2: the reviewer must leave the repository exactly as it found it.
         case "SubagentStart":
-            writeJson(runningFile, { ...running(), [input.agent_id]: agent });
+            writeJson(runningFile, { ...running(), [input.agent_id]: { type: agent, started: new Date().toISOString() } });
             writeJson(snapshotFile(input.agent_id), { agent, ...gitSnapshot(project) });
             log(project, active, { agent, event: "subagent_start", agent_id: input.agent_id });
             break;

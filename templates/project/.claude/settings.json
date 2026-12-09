@@ -32,8 +32,11 @@
       "Bash(git log *)",
       "Bash(git show *)",
       "Bash(git rev-parse *)",
+      "Bash(git ls-files *)",
+      "Bash(git check-ignore *)",
       "Bash(git branch --show-current)",
       "Bash(git switch *)",
+      "Bash(git pull)",
       "Bash(git add *)",
       "Bash(git commit *)",
       "Bash(git restore *)",
@@ -56,5 +59,10 @@
       "Read(./.env.production)",
       "Read(./.env.test)"
     ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "node .kitchen/statusline.mjs 2>/dev/null",
+    "refreshInterval": 1
   }
 }

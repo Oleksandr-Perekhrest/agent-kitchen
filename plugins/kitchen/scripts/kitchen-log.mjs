@@ -5,6 +5,8 @@
 //   kitchen-log stages                      every stage at a glance
 //   kitchen-log answer <text>               answer the open question of the current stage
 //   kitchen-log log [run-id | last | <stage>] [--full]
+//   kitchen-log next                        what /kitchen:run without arguments would take
+//   kitchen-log merged                      after the human merged the stage PR: verify, mark done, point at the next stage
 //   kitchen-log decision <type> [--step S] [--attempt N] [--verdict V] [--why "..."] [--key value ...]
 //       types: breakdown, dispatch, verdict, retry, escalate, gate, step_done, plan_done, note
 //   kitchen-log alerts [--peek]
@@ -13,8 +15,11 @@
 //   kitchen-log list
 //   kitchen-log summary [run-id | --last | --stage <stage>]
 
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { CLOSED, nextOpen, readRoadmap, setStatus } from "./roadmap.mjs";
 import {
     closeActive,
     ensureDirs,
@@ -70,6 +75,14 @@ const { flags, positional } = parseFlags(rest);
 
 switch (command) {
     case "start": {
+        installStatusline();
+        if (!positional[0] || positional[0] === "last") {
+            const decision = decideNext();
+            if (decision.kind !== "continue") {
+                process.stdout.write(`${decision.text}\n`);
+                process.exit(3);
+            }
+        }
         const planAbs = resolvePlan(positional[0]);
         ensureDirs(p);
         const previous = readActive(project);
@@ -98,6 +111,10 @@ switch (command) {
             debug: Number.isInteger(debug) ? debug : 1,
         };
         const warning = previousRunWarning(stage);
+        const roadmap = readRoadmap(project);
+        if (roadmap && roadmap.stages.some((s) => s.stage === stage && !CLOSED.has(s.status) && s.status !== "in progress")) {
+            setStatus(roadmap, stage, "in progress");
+        }
         writeActive(project, active);
         log(project, active, { agent: "chef", event: "run_start", plan: active.plan, debug: active.debug, ...(warning ? { warning } : {}) });
         process.stdout.write(`run ${active.run} started · plan ${active.plan} (plugin ${active.pluginVersion}, debug ${active.debug})\n`);
@@ -133,6 +150,7 @@ switch (command) {
         break;
     }
     case "status": {
+        installStatusline();
         const active = readActive(project);
         if (stageDirs().length === 0 && !active) {
             process.stdout.write(`no active run, no stages in ${STAGES_DIR}/\n`);
@@ -149,6 +167,33 @@ switch (command) {
         const ids = pickRuns(positional[0], flags);
         if (ids.length === 0) fail("no runs found");
         process.stdout.write(summarize(ids));
+        break;
+    }
+    case "next": {
+        installStatusline();
+        process.stdout.write(`${decideNext().text}\n`);
+        break;
+    }
+    case "merged": {
+        const planAbs = resolvePlan(positional[0]);
+        const stageDir = dirname(planAbs);
+        const stage = basename(stageDir);
+        const branch = parseProgress(stageDir).branch;
+        let state = null;
+        try {
+            const out = execFileSync("gh", ["pr", "view", ...(branch ? [branch] : []), "--json", "state,url"], { cwd: project, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+            state = JSON.parse(out);
+        } catch {
+            state = null;
+        }
+        if (!state) fail(`could not read the PR state for ${branch ?? stage} with gh; merge it, then run this again`);
+        if (state.state !== "MERGED") fail(`PR ${state.url} is ${state.state}, not merged yet`);
+        const roadmap = readRoadmap(project);
+        if (roadmap) setStatus(roadmap, stage, "done");
+        const after = readRoadmap(project);
+        const next = after ? nextOpen(after) : null;
+        if (after && next && next.status !== "in progress") setStatus(after, next.stage, existsSync(join(project, STAGES_DIR, next.stage, "plan.md")) ? "next" : "planned");
+        process.stdout.write(`Stage ${stage} merged (${state.url}) and marked done.\n${decideNext().text}\n`);
         break;
     }
     case "stages": {
@@ -299,7 +344,10 @@ function stageStatus(stageDir, active) {
         if (q.suggests) lines.push(`     Kitchen suggests: ${q.suggests}`);
         lines.push(q.answer ? `     Answered: ${q.answer} → continue with /kitchen:run` : "     Answer with /kitchen:answer approve | change: <what> | stop");
     }
-    if (!open.length && !active) lines.push("", "Next: /kitchen:run");
+    if (!open.length && !active) {
+        const next = decideNext();
+        lines.push("", next.kind === "continue" ? "Next: /kitchen:run" : `Next: ${next.text.replace(/^\S+ /, "")}`);
+    }
     return `${lines.join("\n")}\n`;
 }
 
@@ -329,6 +377,65 @@ function brief(ids) {
     }
     lines.push("Full report: /kitchen:log --full · analysis: /kitchen:debrief");
     return `${lines.join("\n")}\n`;
+}
+
+function installStatusline() {
+    const source = join(dirname(fileURLToPath(import.meta.url)), "statusline.mjs");
+    const target = join(p.root, "statusline.mjs");
+    try {
+        mkdirSync(p.root, { recursive: true });
+        if (!existsSync(target) || readFileSync(target, "utf8") !== readFileSync(source, "utf8")) copyFileSync(source, target);
+    } catch {
+        // the status line is a convenience
+    }
+}
+
+function stageDone(stage) {
+    const roadmap = readRoadmap(project);
+    const row = roadmap?.stages.find((s) => s.stage === stage);
+    if (row) return CLOSED.has(row.status);
+    return lastRunOfStage(stage)?.reason === "done";
+}
+
+// What /kitchen:run without arguments takes:
+//   continue  — the last stage is not finished
+//   start     — the last stage is done and the next one has a plan (ask the human first)
+//   needsPlan — the next stage is only in the roadmap, without a plan: the brain's turn
+//   finished  — nothing left in the roadmap: the brain's turn
+function decideNext() {
+    const remembered = readActive(project)?.plan ?? readJson(p.lastRun)?.plan;
+    const lastStage = remembered ? basename(dirname(remembered)) : null;
+    if (lastStage && existsSync(join(project, remembered)) && !stageDone(lastStage)) {
+        return { kind: "continue", stage: lastStage, text: `CONTINUE ${lastStage}` };
+    }
+    const roadmap = readRoadmap(project);
+    const brain = roadmap?.brain ? ` Brain center: ${roadmap.brain}` : "";
+    const done = lastStage ? `Stage ${lastStage} is done. ` : "";
+    let candidate = null;
+    if (roadmap) candidate = nextOpen(roadmap);
+    else {
+        const dir = stageDirs().find((d) => !stageDone(basename(d)) && !lastRunOfStage(basename(d)));
+        candidate = dir ? { stage: basename(dir), goal: "" } : null;
+    }
+    if (!candidate) {
+        return {
+            kind: "finished",
+            text: `ROADMAP_DONE ${done}No stage left${roadmap ? " in docs/roadmap.md" : ""}. Next is the brain's turn: review the roadmap or add a stage, then commit its plan.${brain}`,
+        };
+    }
+    const hasPlan = existsSync(join(project, STAGES_DIR, candidate.stage, "plan.md"));
+    if (!hasPlan) {
+        return {
+            kind: "needsPlan",
+            stage: candidate.stage,
+            text: `NEEDS_PLAN ${done}Next in the roadmap is ${candidate.stage}${candidate.goal ? ` (${candidate.goal})` : ""}, but ${STAGES_DIR}/${candidate.stage}/plan.md does not exist. Next is the brain's turn: write and commit the plan from templates/plan.md.${brain}`,
+        };
+    }
+    return {
+        kind: "start",
+        stage: candidate.stage,
+        text: `NEXT_STAGE ${candidate.stage} ${done}Next is ${candidate.stage}${candidate.goal ? ` (${candidate.goal})` : ""}, plan ready. Ask the human, then start it with: kitchen-log start ${candidate.stage}`,
+    };
 }
 
 // A run that did not stop at a gate or at the end may have taken answers in the chat that never reached questions.md.

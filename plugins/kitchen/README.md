@@ -4,7 +4,7 @@ Claude Code plugin that executes a `plan.md` (see [templates/plan.md](../../temp
 
 | Component | Path | What it does |
 |---|---|---|
-| `/kitchen:run [last \| <stage> \| <plan.md>] [--debug N]` | `skills/run/` | The chef: breaks steps into sub-steps, dispatches cook and reviewer, keeps `progress.md` and `questions.md`, raises gates. No argument continues the last stage with its debug level |
+| `/kitchen:run [<stage> \| <plan.md>] [--debug N]` | `skills/run/` | The chef: breaks steps into sub-steps, dispatches cook and reviewer, keeps `progress.md` and `questions.md`, raises gates. No argument: continues the last stage if it is not done; otherwise offers the next stage from `docs/roadmap.md`, or hands over to the brain center when the next stage has no plan or the roadmap is finished |
 | `/kitchen:status [stage]` | `skills/status/` | Stage, steps with sub-steps, open questions, last run |
 | `/kitchen:answer <text>` | `skills/answer/` | Writes the answer into the open question: `approve`, `change: <what>`, `stop` |
 | `/kitchen:log [last \| <run> \| <stage>] [--full]` | `skills/log/` | Short run summary; `--full` for the complete report |
@@ -15,7 +15,7 @@ Claude Code plugin that executes a `plan.md` (see [templates/plan.md](../../temp
 | Guard and log | `hooks/hooks.json`, `scripts/hook.mjs`, `scripts/guard.mjs` | Hard stops (gates for the human), corrections (redo it the right way) and the event log; active only during a run |
 | `kitchen-log` | `bin/kitchen-log` | Run start and stop, chef decisions, alerts, status, answers, deterministic summaries |
 
-Stages live in `docs/stages/<stage>/`. A stage is named by its folder or a unique prefix: `/kitchen:run 01` is `docs/stages/01-plural-uk/plan.md`.
+Stages live in `docs/stages/<stage>/`, in the order of `docs/roadmap.md` (template: [templates/roadmap.md](../../templates/roadmap.md)). The brain owns the roadmap; the kitchen changes only stage status, through `kitchen-log`. A stage is named by its folder or a unique prefix: `/kitchen:run 01` is `docs/stages/01-plural-uk/plan.md`.
 
 A typical loop:
 
@@ -34,6 +34,17 @@ A typical loop:
 ```
 
 Or declare it in the project's `.claude/settings.json`, as [templates/project](../../templates/project/README.md) does.
+
+## Status line
+
+The project template configures Claude Code's status line to show the kitchen, refreshed every second:
+
+```
+🍳 02-duration · ⠹ cook 2.1 · 0:35
+🍳 02-duration · ⠼ chef working · run 3:10
+🍳 02-duration · ❓ Q4 waiting for you · /kitchen:answer
+🍳 02-duration · ✅ done · /kitchen:run for the next stage
+```
 
 ## Requirements
 

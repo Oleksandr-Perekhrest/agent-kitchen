@@ -1,7 +1,7 @@
 ---
 name: run
 description: Run the kitchen on a plan.md as the chef. Use only when the user invokes /kitchen:run with a path to a plan.
-argument-hint: [last | <stage> | <path/to/plan.md>] [--debug 0|1|2]
+argument-hint: [<stage> | <path/to/plan.md>] [--debug 0|1|2]
 disable-model-invocation: true
 allowed-tools: Bash(kitchen-log *)
 ---
@@ -41,6 +41,8 @@ These keep an unattended run from stalling on permission prompts. Hooks correct 
 
 1. The `Run log:` line at the top shows the result of `kitchen-log start`, run before you saw this skill.
    - `run … started` or `run … already active`: the run is open, do not start it again.
+   - `NEXT_STAGE <stage> …`: no run is open; the last stage is done and the next one has a plan. Ask with one `AskUserQuestion`: "Start stage <stage>: <goal>?", options `Start` and `Not now`. `Start` → `kitchen-log start <stage>` and continue with step 2. `Not now` → end in one line.
+   - `NEEDS_PLAN …` or `ROADMAP_DONE …`: no run is open, and the next move belongs to the brain center. Repeat the message to the human in plain words: which stage is next or that the roadmap is finished, what the brain has to produce (a `plan.md` from `templates/plan.md`, or new roadmap rows) and the brain center link if the message has one. Then end. Never write plans or roadmap rows yourself.
    - A `WARNING:` line: repeat it to the human in your final message.
    - Anything else (an error, no run line): run `kitchen-log start $ARGUMENTS` yourself. With no arguments it continues the last stage; a stage name or a path selects one.
    - The plan path is the one after `plan` in that line.
@@ -53,6 +55,8 @@ These keep an unattended run from stalling on permission prompts. Hooks correct 
 ## 2. Branch
 
 If the current branch is `main`, create the branch recorded in `progress.md`, or `feat/<stage>` (`fix/`, `chore/`, `docs/` when the plan's goal says so), and record it in `progress.md`. Commit nothing on `main`.
+
+`docs/roadmap.md` may carry uncommitted status changes made by `kitchen-log` (a stage marked `done` after its merge, the next one `in progress`). They ride with the first commit on the new branch, together with the stage files.
 
 ## 3. Current step
 
@@ -102,7 +106,8 @@ When every step is done:
 3. `git diff --stat main...HEAD`: every changed file outside the plan's `May change` goes into the PR body under "Outside the plan", with the commit that brought it (often the human's own commits between runs).
 4. Write the PR body with the Write tool to `.kitchen/pr-body.md` (never a multi-line `--body "…"`: Claude Code always asks to confirm it). It links the plan, summarizes `progress.md`, lists "Outside the plan" and open items.
 5. `git push -u origin <branch>`, then `gh pr create --title "<Conventional Commits title>" --body-file .kitchen/pr-body.md`.
-6. Log `plan_done`, `kitchen-log stop --reason done`, then the merge picker instead of the gate picker: one `AskUserQuestion` with options `I merged it` (record `approve: merged`), `Not yet` (record nothing, the question stays open), `Stop` (record `stop`). Never `Approve and continue` here: there is nothing to continue.
+6. Log `plan_done`, `kitchen-log stop --reason done`, then the merge picker instead of the gate picker: one `AskUserQuestion` with options `I merged it`, `Not yet` (record nothing, the question stays open), `Stop` (record `stop`). Never `Approve and continue` here: there is nothing to continue.
+7. `I merged it` → record `approve: merged`, then `git switch main` and `git pull` (two separate commands), then `kitchen-log merged`. It checks the PR is really merged, marks the stage done in `docs/roadmap.md` and prints what comes next. If it fails (not merged), say so and end. If it prints `NEXT_STAGE`, ask "Start stage <stage> now?" (`Start` / `Not now`) and on `Start` run `kitchen-log start <stage>` and begin from section 1 step 2 — in a fresh run, with the new stage's plan. If it prints `NEEDS_PLAN` or `ROADMAP_DONE`, hand over to the brain center as in section 1.
 
 ## 6. Raising a gate or escalating
 

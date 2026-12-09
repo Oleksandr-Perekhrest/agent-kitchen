@@ -13,6 +13,17 @@ The brain (the human + Claude in a chat) decides **what** to build and **why**: 
 - **The brain never writes product code**, never changes a stage that is `in progress` or `done`, and never sets those statuses: they belong to the kitchen.
 - **Everything the kitchen needs reaches it as a package** (see "Package"). Nothing important lives only in the chat.
 
+## What the kitchen cannot do
+
+Hooks block these in every run, whatever the plan says; each one stops the run as a gate. Never plan a stage around them. Put them in the roadmap as a manual step for the human ("Human: …" in the stage section) before or after the kitchen stage that needs them.
+
+- write CI configuration (`.github/`), agent settings (`.claude/settings*.json`), env files and secrets;
+- add or update dependencies, change lockfiles or `pnpm-workspace.yaml`;
+- create tags and releases, change repository settings or rulesets, merge PRs;
+- push to `main`, rewrite history, delete branches.
+
+The kitchen also never edits `plan.md`, the roadmap (except Status through `kitchen-log`) or `docs/product.md`.
+
 ## Start of every chat
 
 1. `git clone https://github.com/Oleksandr-Perekhrest/agent-kitchen.git` and read this guide, `templates/plan.md`, `templates/roadmap.md`, `templates/product.md`, `templates/package.md`.
@@ -50,14 +61,14 @@ Every topic gets an answer or an explicit "not needed, because …" in `product.
 
 ## Roadmap shape
 
-Adapt to the product, but keep the order:
+The shape and the process below are defaults. `docs/product.md` may override any of them with a reason ("Releases: not needed, because …"); an override is a decision, not a gap. Keep the order of what remains:
 
 1. **Stage 0 — brain only, no kitchen run.** Data model, flows, design or API design, decision records. Its rows are `done` before the first kitchen stage. Code starts only after mockups (or the API) are approved.
-2. **Stage 1 — scaffold.** Repository, tooling, CI, `CLAUDE.md` with the check command, deploy, project template from `templates/project/`. Dependencies are human gates, so this stage runs at **L1** and expects several stops.
+2. **Stage 1 — scaffold.** Repository, tooling, CI, `CLAUDE.md` with the check command, deploy, project template from `templates/project/`. Dependencies, CI files and settings are human gates (see "What the kitchen cannot do"): the human does them as manual steps, the kitchen does the rest at **L1**.
 3. **Feature stages.** Each ends with a working `main`, a merged PR and a release. One stage = one kitchen run of a few steps; split a large stage into lettered sub-stages (`04a-…`, `04b-…`). Additions found on the way become `N.1` mini-stages.
 4. **Final stage.** Audit (dependencies, permissions, secrets, dead code), README checked against the code, full E2E in CI, `v1.0.0`.
 
-Stage names: lowercase, digits, dots and dashes, ordered by prefix (`04-relative-time`, `05a-booking-api`). Every open stage has a section under `## Stages`: Result, Tasks, Questions, Answers, Depends on (`templates/roadmap.md`).
+Stage names: lowercase, digits, dots and dashes, ordered by prefix (`04-relative-time`, `05a-booking-api`). Every open stage (`planned`, `ready`, `next`) has a section under `## Stages`: Result, Tasks, Questions, Answers, Depends on (`templates/roadmap.md`). Stages that are `done` or `dropped` need none. The table has exactly the columns Stage, Goal, Status; a stage's level goes into its plan, not the table.
 
 Questions in a stage section are a starting list for its Stage chat, not decisions. Write a question when the answer changes the code; skip what the plan can simply state.
 

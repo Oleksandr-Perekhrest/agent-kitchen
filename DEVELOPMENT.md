@@ -87,7 +87,7 @@ The work organization's Claude account has the GitHub connector disabled, so a C
 test -f ~/Downloads/<name>.patch && git switch main && git pull && git switch -c <branch> && git am ~/Downloads/<name>.patch && git push -u origin <branch> && gh pr create --fill
 ```
 
-## Where it stands (plugin 0.5.0)
+## Where it stands (plugin 0.5.1)
 
 Proven on kitchen-sandbox: stages 01 (L1), 02 and 03 (L2) went plan → kitchen → PR → merge; roadmap-driven next stage and hand-over to the brain work; permission prompts went from 9 per run to 0–1.
 

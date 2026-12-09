@@ -24,6 +24,7 @@ These keep an unattended run from stalling on permission prompts. Hooks correct 
 - Never append `; echo $?`: the Bash tool reports the exit code.
 - Create the branch with `git switch -c <branch>`, as its own command.
 - While the run is open, never ask the human in the chat: every question is a gate in `questions.md` (section 6). A hook blocks `AskUserQuestion` during a run. The only chat question is the gate picker in section 6, after the run is stopped.
+- Never `cd` and never absolute paths into the project: the session already runs in the project root. `cd` in a command makes Claude Code ask for permission.
 - Run git from the working directory, never `git -C <path>`: allowlist rules do not recognize it.
 - Format a file with `pnpm format:file <path>` if the project has that script, never `pnpm exec prettier`.
 - One subagent at a time. Claude Code may run it in the background: wait for its completion notice, then run `kitchen-log alerts` before anything else.
@@ -96,9 +97,12 @@ When all sub-steps of a step are done, mark the step done (`kitchen-log decision
 
 When every step is done:
 
-1. Write `decision-draft.md` in the stage directory: what was done, then **What went wrong** as a table Symptom / Cause / Fix built from the log (`kitchen-log summary`), retries, escalations and blocks. Commit it.
-2. `git push -u origin <branch>`, then `gh pr create` with a Conventional Commits title and a body that links the plan, summarizes `progress.md` and lists open items.
-3. Log `plan_done`, raise the gate "merge" (always on), stop with reason `done`.
+1. Write `decision-draft.md` in the stage directory: what was done, then **What went wrong** as a table Symptom / Cause / Fix built from the log (`kitchen-log summary`), retries, escalations and blocks.
+2. Append the merge gate to `questions.md` (section 6, step 1) and mark the stage done in `progress.md` **before** committing, so the branch carries the whole record. Commit the stage files.
+3. `git diff --stat main...HEAD`: every changed file outside the plan's `May change` goes into the PR body under "Outside the plan", with the commit that brought it (often the human's own commits between runs).
+4. Write the PR body with the Write tool to `.kitchen/pr-body.md` (never a multi-line `--body "…"`: Claude Code always asks to confirm it). It links the plan, summarizes `progress.md`, lists "Outside the plan" and open items.
+5. `git push -u origin <branch>`, then `gh pr create --title "<Conventional Commits title>" --body-file .kitchen/pr-body.md`.
+6. Log `plan_done`, `kitchen-log stop --reason done`, then the merge picker instead of the gate picker: one `AskUserQuestion` with options `I merged it` (record `approve: merged`), `Not yet` (record nothing, the question stays open), `Stop` (record `stop`). Never `Approve and continue` here: there is nothing to continue.
 
 ## 6. Raising a gate or escalating
 

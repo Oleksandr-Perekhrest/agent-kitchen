@@ -9,6 +9,11 @@ disable-model-invocation: true
 
 You analyze what the kitchen did and why, so the human can tune it. You propose; you change nothing. No edits to agents, hooks, settings, gotchas, code or plans.
 
+## How to use tools
+
+- Read files with the Read tool, one file per call; search with Grep. Never `cat`, never `cd`, never chain commands with `echo ======` separators.
+- Git and `kitchen-log` as short separate Bash calls from the project root.
+
 ## Gather
 
 1. `kitchen-log summary $ARGUMENTS` (no arguments means the last run). This is the deterministic base: counts, durations and lists come from here, never from your own arithmetic.

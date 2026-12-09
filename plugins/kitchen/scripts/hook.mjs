@@ -170,15 +170,22 @@ try {
             }
             if (agent.endsWith(":cook")) {
                 if (!headMoved) watch("cook_no_commit", { agent_id: input.agent_id });
-                if (after.status) watch("cook_dirty_tree", { agent_id: input.agent_id, status: trunc(after.status, 1000) });
+                // Only what the cook left behind: files the chef had already changed before the dispatch are not the cook's.
+                const was = new Set(before.status.split("\n").filter(Boolean));
+                const left = after.status.split("\n").filter((line) => line && !was.has(line));
+                if (left.length) watch("cook_dirty_tree", { agent_id: input.agent_id, status: trunc(left.join("\n"), 1000) });
             }
             break;
         }
 
         // A human typing into the session during a run is an intervention the debrief must see.
-        case "UserPromptSubmit":
-            watch("human_intervention", { prompt: trunc(input.prompt, 500) });
+        case "UserPromptSubmit": {
+            // Completion notices of background subagents arrive as tagged prompts; they are not the human.
+            const prompt = String(input.prompt ?? "");
+            if (/^\s*<[a-z][\w-]*[\s>]/i.test(prompt)) at(1, { event: "system_prompt", prompt: trunc(prompt, 200) });
+            else watch("human_intervention", { prompt: trunc(prompt, 500) });
             break;
+        }
 
         case "PreCompact":
             watch("compaction", { trigger: input.trigger });

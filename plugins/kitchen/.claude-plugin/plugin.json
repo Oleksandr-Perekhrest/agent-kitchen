@@ -1,6 +1,6 @@
 {
   "name": "kitchen",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Chef, cook and reviewer agents that execute a plan.md, guard hooks that stop at human gates, a run log and a debrief",
   "author": {
     "name": "Oleksandr Perekhrest"

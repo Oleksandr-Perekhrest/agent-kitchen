@@ -53,7 +53,7 @@ Done when:
 
 - [ ] <scenarios>
 - [ ] control check: each key test fails when the behavior it covers is broken
-- [ ] full suite passes 5 times in a row
+- [ ] `pnpm test:repeat` passes (the full suite several times in a row)
 
 ## Gates
 

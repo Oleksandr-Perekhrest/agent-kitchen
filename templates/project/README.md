@@ -8,6 +8,15 @@ Files copied once into a new project. Each project then adapts them; improvement
 | `gitignore.snippet` | append to `.gitignore` | Keeps the run log, agent memory and local settings out of git |
 | `prettierignore.snippet` | append to `.prettierignore` | Keeps kitchen-managed stage files out of `format:check`: they are edited between runs and a trailing blank line must not fail the checks |
 
+## Scripts the kitchen expects
+
+Besides the checks (`format:check`, `lint`, `typecheck`, `test`, `build`):
+
+| Script | Example (pnpm + Prettier + Vitest) | Why |
+|---|---|---|
+| `format:file` | `prettier --write` | Formats only the files passed to it; `pnpm format <file>` formats the whole project and can touch files outside the step |
+| `test:repeat` | `vitest run && vitest run && vitest run && vitest run && vitest run` | Plans ask for the suite to pass several times in a row; shell loops cannot be pre-approved, a script can |
+
 ## Adapting the allowlist
 
 The allowlist assumes a pnpm + TypeScript project with the check scripts from the playbook (`format:check`, `lint`, `typecheck`, `test`, `build`). Change the `pnpm …` lines to the project's own commands.

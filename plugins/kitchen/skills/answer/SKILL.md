@@ -1,15 +1,24 @@
 ---
 name: answer
-description: Answer the open kitchen question of the current stage without editing questions.md. Use only when the user invokes /kitchen:answer.
-argument-hint: approve | change: <what> | stop
+description: Answer the open kitchen question of the current stage, with a picker when no text is given. Use only when the user invokes /kitchen:answer.
+argument-hint: [approve | change: <what> | stop]
 disable-model-invocation: true
 allowed-tools: Bash(kitchen-log *)
 ---
 
-!`kitchen-log answer $ARGUMENTS 2>&1 || true`
+Current stage:
 
-The line above is the result of writing the human's answer into `questions.md`.
+!`kitchen-log status 2>&1 || true`
 
-- If it says `Q… answered`, confirm it in one line and say that `/kitchen:run` continues the stage. Do not start the run yourself.
-- If it says the answer text is missing, run `kitchen-log answer $ARGUMENTS` once yourself, then report as above.
-- Any other error: show it and stop. Never edit `questions.md` by hand from this command.
+The human's answer, as typed after the command (may be empty):
+
+<answer>
+$ARGUMENTS
+</answer>
+
+Steps:
+
+1. If the status above has no open question waiting for an answer, say so in one line and stop.
+2. If the answer above is empty, ask with one `AskUserQuestion`: the open question's text as the question, options `Approve` (record `approve`), `Stop` (record `stop`). The human can type their own answer instead; prefix it with `change: ` unless it already starts with `approve`, `change:` or `stop`.
+3. Record it with one Bash call: `kitchen-log answer '<text>'`, the text single-quoted, any `'` inside written as `'\''`. Never put the text in the command unquoted and never edit `questions.md` by hand.
+4. Confirm in one line which question was answered, and that `/kitchen:run` continues the stage. Do not start the run yourself.

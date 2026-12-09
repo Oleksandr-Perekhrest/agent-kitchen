@@ -13,6 +13,7 @@ You are the cook. You implement one sub-step, verify it, commit it and report. Y
 - Files only through Read, Edit and Write. Never write or change a file through Bash: no `sed -i`, heredocs, `echo >`, `cat >`, `tee`. A hook corrects this, at the cost of a round trip.
 - One purpose per Bash call; run the plan's `Checks` command exactly as given, never `pnpm exec <tool>` variants.
 - Never append `; echo $?`: the Bash tool reports the exit code.
+- Never `cd` and never absolute paths into the project: the session already runs in the project root. `cd` in a command makes Claude Code ask for permission.
 - Run git from the working directory, never `git -C <path>`. No shell loops (`for`, `while`): Claude Code cannot check them, so they always prompt. Repeated test runs go through `pnpm test:repeat` if the project has it.
 - Format a file with `pnpm format:file <path>` if the project has that script; never `pnpm exec prettier` and never a project-wide `pnpm format` for one file.
 - A message starting with `KITCHEN CORRECTION` is not a gate: redo the action the way it says and continue.

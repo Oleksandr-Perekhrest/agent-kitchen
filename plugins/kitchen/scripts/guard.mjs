@@ -77,6 +77,11 @@ const CORRECTION_RULES = [
         fix: "Write and edit files only with the Write and Edit tools, never through Bash (no redirects, heredocs, tee, sed -i). Redo this as a Write or Edit call; keep the rest of the command, if still needed, as a separate Bash call.",
     },
     {
+        id: "no-cd",
+        test: (command) => segments(command).some((s) => /^(cd|pushd)(\s|$)/.test(s)),
+        fix: "The session already runs in the project root. Drop the `cd` (and any absolute project path) and run the command as is; read files with the Read tool.",
+    },
+    {
         id: "exit-echo",
         test: (command) => /\becho\b[^;&|]*\$\?/.test(command),
         fix: "The Bash tool already reports the exit code. Run the command without `; echo $?` or similar.",

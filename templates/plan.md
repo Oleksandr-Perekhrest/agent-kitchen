@@ -29,6 +29,7 @@ Read before starting:
 - May change: <dirs/files>
 - Must not change: <dirs/files>
 - New dependencies: not allowed | allowed: <package@version, ...>
+- Tooling changes (scripts, configs, settings) made by the human between runs go in their own commit on the stage branch and are listed by the chef in the PR under "Outside the plan".
 
 ## Steps
 

@@ -41,7 +41,8 @@ Key principles:
 | `templates/plan.md` | The contract between the brain and the kitchen | Copied per stage or ticket |
 | `templates/project/` | Starter files for a new project: settings with allowlist, gitignore lines | Copied once |
 | `playbook/` | Process, git, CI, conventions — for the human and the brain | Read |
-| `decisions/` | Decision records about this system itself | — |
+| `decisions/` | Decision records about this system itself ([index](decisions/README.md)) | — |
+| `test/` | Plugin tests: guard rules and end-to-end runs (`npm test`) | — |
 
 Shared, evolving parts (agents, rules, gotchas) are **connected** as a plugin so every project gets improvements. Project starter files are **copied** once because each project diverges.
 
@@ -52,6 +53,10 @@ Shared, evolving parts (agents, rules, gotchas) are **connected** as a plugin so
 3. Put a plan at `docs/stages/<stage>/plan.md` and run `/kitchen:run <stage>`.
 4. When it stops: `/kitchen:status`, then `/kitchen:answer approve` (or `change: <what>`, `stop`), then `/kitchen:run` to continue.
 5. After a run: `/kitchen:log` for a short summary, `/kitchen:debrief` to see what to tune.
+
+## Developing the plugin
+
+See [DEVELOPMENT.md](DEVELOPMENT.md): architecture, development loop, tests (`npm test`), releasing, conventions, current state.
 
 ## License
 

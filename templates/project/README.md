@@ -6,6 +6,7 @@ Files copied once into a new project. Each project then adapts them; improvement
 |---|---|---|
 | `.claude/settings.json` | `.claude/settings.json` | Declares the `agent-kitchen` marketplace, enables the `kitchen` plugin, sets `acceptEdits` and the command allowlist for unattended runs |
 | `gitignore.snippet` | append to `.gitignore` | Keeps the run log, agent memory and local settings out of git |
+| `prettierignore.snippet` | append to `.prettierignore` | Keeps kitchen-managed stage files out of `format:check`: they are edited between runs and a trailing blank line must not fail the checks |
 
 ## Adapting the allowlist
 
@@ -32,4 +33,4 @@ docs/stages/<stage>/
 1. Copy the files above and commit them on a branch.
 2. Start Claude Code at the repository root and trust the folder: marketplace and allow rules from a committed settings file apply only after that.
 3. Inside the session: `/plugin` shows `kitchen@agent-kitchen` enabled; `!node -v` prints a version (hooks need Node).
-4. Write `docs/stages/<stage>/plan.md` and run `/kitchen:run docs/stages/<stage>/plan.md`.
+4. Write `docs/stages/<stage>/plan.md` and run `/kitchen:run <stage>`.

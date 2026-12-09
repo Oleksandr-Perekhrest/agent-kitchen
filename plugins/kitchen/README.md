@@ -4,13 +4,28 @@ Claude Code plugin that executes a `plan.md` (see [templates/plan.md](../../temp
 
 | Component | Path | What it does |
 |---|---|---|
-| `/kitchen:run <plan.md>` | `skills/run/` | The chef: breaks steps into sub-steps, dispatches cook and reviewer, keeps `progress.md` and `questions.md`, raises gates |
+| `/kitchen:run [last \| <stage> \| <plan.md>] [--debug N]` | `skills/run/` | The chef: breaks steps into sub-steps, dispatches cook and reviewer, keeps `progress.md` and `questions.md`, raises gates. No argument continues the last stage with its debug level |
+| `/kitchen:status [stage]` | `skills/status/` | Stage, steps with sub-steps, open questions, last run |
+| `/kitchen:answer <text>` | `skills/answer/` | Writes the answer into the open question: `approve`, `change: <what>`, `stop` |
+| `/kitchen:log [last \| <run> \| <stage>] [--full]` | `skills/log/` | Short run summary; `--full` for the complete report |
 | `kitchen:cook` | `agents/cook.md` | Implements one sub-step in a fresh context, runs checks, commits |
 | `kitchen:reviewer` | `agents/reviewer.md` | Read-only review of one commit; returns `VERDICT: pass` or `VERDICT: fix` |
 | `/kitchen:debrief [run]` | `skills/debrief/` | Analyzes a run log and proposes changes; changes nothing |
 | Gotchas | `skills/gotchas/` | Known pitfalls: index plus topic files |
 | Guard and log | `hooks/hooks.json`, `scripts/hook.mjs`, `scripts/guard.mjs` | Hard stops (gates for the human), corrections (redo it the right way) and the event log; active only during a run |
-| `kitchen-log` | `bin/kitchen-log` | Run start and stop, chef decisions, alerts, deterministic summary |
+| `kitchen-log` | `bin/kitchen-log` | Run start and stop, chef decisions, alerts, status, answers, deterministic summaries |
+
+Stages live in `docs/stages/<stage>/`. A stage is named by its folder or a unique prefix: `/kitchen:run 01` is `docs/stages/01-plural-uk/plan.md`.
+
+A typical loop:
+
+```
+/kitchen:run 01
+/kitchen:status
+/kitchen:answer approve
+/kitchen:run
+/kitchen:log
+```
 
 ## Install
 

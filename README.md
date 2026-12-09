@@ -49,9 +49,9 @@ Shared, evolving parts (agents, rules, gotchas) are **connected** as a plugin so
 
 1. Copy `templates/project/.claude/settings.json` and append `templates/project/gitignore.snippet` to `.gitignore`.
 2. Start Claude Code at the repository root, trust the folder, check `/plugin` shows `kitchen@agent-kitchen`.
-3. Put a plan at `docs/stages/<stage>/plan.md` and run `/kitchen:run docs/stages/<stage>/plan.md`.
-4. Answer questions in `docs/stages/<stage>/questions.md`, run `/kitchen:run` again to continue.
-5. After a run: `/kitchen:debrief` to see what happened and what to tune.
+3. Put a plan at `docs/stages/<stage>/plan.md` and run `/kitchen:run <stage>`.
+4. When it stops: `/kitchen:status`, then `/kitchen:answer approve` (or `change: <what>`, `stop`), then `/kitchen:run` to continue.
+5. After a run: `/kitchen:log` for a short summary, `/kitchen:debrief` to see what to tune.
 
 ## License
 

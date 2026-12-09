@@ -60,7 +60,7 @@ Options: approve / change: <what> / stop
 
 ## Відкрите і відкладене
 
-- [ ] Кухня, версія А: агенти шеф, кухар, рецензент і хуки як плагін Claude Code (наступний крок)
-- [ ] Формат `progress.md` і `questions.md`
+- [x] Кухня, версія А: агенти шеф, кухар, рецензент і хуки як плагін Claude Code → [0003](0003-kitchen-plugin-and-run-log.md)
+- [x] Формат `progress.md` і `questions.md` → `plugins/kitchen/templates/`
 - [ ] Версія Б (зовнішній оркестратор) — після пілоту версії А. Порівняти: свій скрипт на Node + Claude Code headless; LangGraph (JS/TS) як оркестратор над Claude Code; Claude Agent SDK або Managed Agents
 - [ ] Візуальна перевірка RN — шукати автоматизацію пізніше

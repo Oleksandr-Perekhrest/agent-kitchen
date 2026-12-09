@@ -1,3 +1,66 @@
 # kitchen plugin
 
-Claude Code plugin: chef, cook and reviewer agents, hooks, skills. Not yet built.
+Claude Code plugin that executes a `plan.md` (see [templates/plan.md](../../templates/plan.md)) with three roles and stops at human gates.
+
+| Component | Path | What it does |
+|---|---|---|
+| `/kitchen:run <plan.md>` | `skills/run/` | The chef: breaks steps into sub-steps, dispatches cook and reviewer, keeps `progress.md` and `questions.md`, raises gates |
+| `kitchen:cook` | `agents/cook.md` | Implements one sub-step in a fresh context, runs checks, commits |
+| `kitchen:reviewer` | `agents/reviewer.md` | Read-only review of one commit; returns `VERDICT: pass` or `VERDICT: fix` |
+| `/kitchen:debrief [run]` | `skills/debrief/` | Analyzes a run log and proposes changes; changes nothing |
+| Gotchas | `skills/gotchas/` | Known pitfalls: index plus topic files |
+| Guard and log | `hooks/hooks.json`, `scripts/hook.mjs`, `scripts/guard.mjs` | Hard stops and the event log; active only during a run |
+| `kitchen-log` | `bin/kitchen-log` | Run start and stop, chef decisions, alerts, deterministic summary |
+
+## Install
+
+```
+/plugin install kitchen --marketplace Oleksandr-Perekhrest/agent-kitchen
+```
+
+Or declare it in the project's `.claude/settings.json`, as [templates/project](../../templates/project/README.md) does.
+
+## Requirements
+
+`node` on the `PATH` of the shell Claude Code starts from (hooks and `kitchen-log` are Node scripts with no dependencies). Check with `node -v` inside a Claude Code session before the first run.
+
+## Run log
+
+Everything goes to `.kitchen/` in the project (gitignored):
+
+```
+.kitchen/state/active.json        current run; hooks do nothing without it
+.kitchen/logs/<run>.jsonl         every event
+.kitchen/logs/<run>.watch.jsonl   only the WATCH block
+.kitchen/state/alerts.jsonl       alerts the chef must read after each subagent
+.kitchen/debriefs/<run>.md        written by /kitchen:debrief
+```
+
+Debug level per run: `--debug 0|1|2` on `/kitchen:run`, or `KITCHEN_DEBUG` in the environment.
+
+| Level | Logged |
+|---|---|
+| 0 | Run and subagent boundaries, chef decisions, blocked actions, WATCH |
+| 1 *(default)* | + every tool call and result, as summaries with durations |
+| 2 | + tool inputs and outputs, truncated to 2000 characters |
+
+Secrets that look like keys, tokens or `*_KEY=` assignments are redacted before writing.
+
+### WATCH
+
+Logged at every level, into the main log and a separate `.watch.jsonl`, and shown first in the summary and the debrief.
+
+| Watch type | Concern | Source |
+|---|---|---|
+| `permission_prompt` | Unattended runs: the kitchen needed a human to approve a command, so the allowlist has a gap | `PermissionRequest` hook |
+| `permission_denied` | Same, the command was refused | `PermissionDenied` hook |
+| `waiting_for_human` | The session sat waiting for input | `Notification` hook |
+| `reviewer_write_attempt` | Reviewer integrity: the reviewer tried to change something and was blocked | Guard in `PreToolUse` |
+| `reviewer_mutation` | Reviewer integrity: the repository differs after the reviewer ran (HEAD, branch, working tree or diff) | Git snapshot at `SubagentStart` vs `SubagentStop`; also raises an alert that stops the chef |
+| `cook_no_commit`, `cook_dirty_tree` | The cook finished without a commit, or left uncommitted changes | Same snapshot |
+| `compaction`, `compaction_resumed` | Context was compacted mid-run | `PreCompact`, `SessionStart` |
+| `adhoc-package-exec`, `package_json_edit` | `npx`/`dlx` use and `package.json` edits that may smuggle dependencies | Guard in `PreToolUse` |
+
+## Versioning
+
+`version` in `.claude-plugin/plugin.json` pins installs. Bump it in every PR that changes agents, skills, hooks or scripts: every log line carries the version, so behavior changes can be traced to a prompt change.

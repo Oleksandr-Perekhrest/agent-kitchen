@@ -1,6 +1,10 @@
 // kitchen-log: the chef's side of the run log, plus a deterministic summary for /kitchen:debrief.
 // Usage:
-//   kitchen-log start <plan.md> [--debug 0|1|2]
+//   kitchen-log start [last | <stage> | <plan.md>] [--debug 0|1|2]   (no argument = last)
+//   kitchen-log status [<stage>]            stage, steps, open questions
+//   kitchen-log stages                      every stage at a glance
+//   kitchen-log answer <text>               answer the open question of the current stage
+//   kitchen-log log [run-id | last | <stage>] [--full]
 //   kitchen-log decision <type> [--step S] [--attempt N] [--verdict V] [--why "..."] [--key value ...]
 //       types: breakdown, dispatch, verdict, retry, escalate, gate, step_done, plan_done, note
 //   kitchen-log alerts [--peek]
@@ -9,7 +13,7 @@
 //   kitchen-log list
 //   kitchen-log summary [run-id | --last | --stage <stage>]
 
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import {
     closeActive,
@@ -31,6 +35,7 @@ process.stdout.on("error", (error) => {
 });
 
 const [, , command, ...rest] = process.argv;
+const STAGES_DIR = join("docs", "stages");
 const project = projectDir();
 const p = paths(project);
 
@@ -55,6 +60,7 @@ function fail(message) {
     process.stderr.write(`kitchen-log: ${message}\n`);
     process.exit(1);
 }
+// `throw fail(...)` reads as a terminal statement for the reader; fail() exits before the throw.
 
 function stamp() {
     return new Date().toISOString().replace(/[-:]/g, "").replace(/\..+/, "").replace("T", "-");
@@ -64,16 +70,13 @@ const { flags, positional } = parseFlags(rest);
 
 switch (command) {
     case "start": {
-        const plan = positional[0];
-        if (!plan) fail("start needs the path to plan.md");
-        const planAbs = resolve(plan);
-        if (!existsSync(planAbs)) fail(`plan not found: ${plan}`);
+        const planAbs = resolvePlan(positional[0]);
         ensureDirs(p);
         const previous = readActive(project);
         const relPlan = relative(project, planAbs);
         // The skill starts the run before the model sees it; the chef may call start again. Same plan, fresh run: no-op.
         if (previous && previous.plan === relPlan && Date.now() - new Date(previous.started).getTime() < 10 * 60 * 1000) {
-            process.stdout.write(`run ${previous.run} already active (plugin ${previous.pluginVersion}, debug ${previous.debug})\n`);
+            process.stdout.write(`run ${previous.run} already active · plan ${previous.plan} (plugin ${previous.pluginVersion}, debug ${previous.debug})\n`);
             break;
         }
         if (previous) {
@@ -81,9 +84,12 @@ switch (command) {
             closeActive(project, "superseded_by_new_start");
         }
         const stage = basename(dirname(planAbs));
-        const debug = flags.debug !== undefined ? Number.parseInt(flags.debug, 10) : 1;
+        const lastDebug = readJson(p.lastRun)?.debug;
+        const debug = flags.debug !== undefined ? Number.parseInt(flags.debug, 10) : Number.isInteger(lastDebug) ? lastDebug : 1;
+        let run = `${stage}-${stamp()}`;
+        for (let n = 2; existsSync(join(p.logs, `${run}.jsonl`)); n++) run = `${stage}-${stamp()}-${n}`;
         const active = {
-            run: `${stage}-${stamp()}`,
+            run,
             stage,
             plan: relative(project, planAbs),
             stageDir: relative(project, dirname(planAbs)),
@@ -94,7 +100,7 @@ switch (command) {
         const warning = previousRunWarning(stage);
         writeActive(project, active);
         log(project, active, { agent: "chef", event: "run_start", plan: active.plan, debug: active.debug, ...(warning ? { warning } : {}) });
-        process.stdout.write(`run ${active.run} started (plugin ${active.pluginVersion}, debug ${active.debug})\n`);
+        process.stdout.write(`run ${active.run} started · plan ${active.plan} (plugin ${active.pluginVersion}, debug ${active.debug})\n`);
         if (warning) process.stdout.write(`WARNING: ${warning}\n`);
         break;
     }
@@ -128,7 +134,11 @@ switch (command) {
     }
     case "status": {
         const active = readActive(project);
-        process.stdout.write(active ? `${JSON.stringify(active, null, 2)}\n` : "no active run\n");
+        if (stageDirs().length === 0 && !active) {
+            process.stdout.write(`no active run, no stages in ${STAGES_DIR}/\n`);
+            break;
+        }
+        process.stdout.write(stageStatus(dirname(resolvePlan(positional[0])), active));
         break;
     }
     case "list": {
@@ -141,8 +151,184 @@ switch (command) {
         process.stdout.write(summarize(ids));
         break;
     }
+    case "stages": {
+        const dirs = stageDirs();
+        if (dirs.length === 0) fail(`no stages in ${STAGES_DIR}/`);
+        for (const dir of dirs) process.stdout.write(`${stageLine(dir)}\n`);
+        break;
+    }
+    case "answer": {
+        const text = positional.join(" ").trim();
+        if (!text) fail("answer needs a text, e.g. `approve`, `change: <what>` or `stop`");
+        const stageDir = dirname(resolvePlan(flags.stage));
+        const file = join(stageDir, "questions.md");
+        if (!existsSync(file)) fail(`no questions.md in ${relative(project, stageDir)}`);
+        const content = readFileSync(file, "utf8");
+        const blocks = content.split(/(?=^## Q\d+ · )/m);
+        const index = blocks.findIndex((b) => /^## Q\d+ · open/.test(b) && /^Answer:[ \t]*$/m.test(b));
+        if (index === -1) fail("no open question without an answer");
+        blocks[index] = blocks[index].replace(/^Answer:[ \t]*$/m, `Answer: ${text}`);
+        writeFileSync(file, `${blocks.join("").replace(/\s*$/, "")}\n`);
+        const id = blocks[index].match(/^## (Q\d+)/)[1];
+        process.stdout.write(`${id} answered: ${text}\nContinue with /kitchen:run\n`);
+        break;
+    }
+    case "log": {
+        const ids = pickRuns(positional[0] === "last" ? undefined : positional[0], { stage: stageNameOrUndefined(positional[0]) });
+        if (ids.length === 0) fail("no runs found");
+        process.stdout.write(flags.full ? summarize(ids) : brief(ids));
+        break;
+    }
     default:
-        fail("commands: start, decision, alerts, stop, status, list, summary");
+        fail("commands: start, status, stages, answer, log, decision, alerts, stop, list, summary");
+}
+
+function stageDirs() {
+    const root = join(project, STAGES_DIR);
+    if (!existsSync(root)) return [];
+    return readdirSync(root)
+        .map((name) => join(root, name))
+        .filter((dir) => existsSync(join(dir, "plan.md")))
+        .sort();
+}
+
+function stageNameOrUndefined(arg) {
+    if (!arg || arg === "last" || arg.endsWith(".md") || runIds().includes(arg)) return undefined;
+    const match = stageDirs().find((d) => basename(d) === arg || basename(d).startsWith(arg));
+    return match ? basename(match) : undefined;
+}
+
+// No argument or "last": the active run's plan, else the last run's plan, else the only stage.
+// A stage name or unique prefix ("01", "01-plural-uk"), or a path to a plan.md.
+function resolvePlan(arg) {
+    if (arg && (arg.endsWith(".md") || arg.includes("/"))) {
+        const abs = resolve(arg);
+        if (!existsSync(abs)) throw fail(`plan not found: ${arg}`);
+        return abs;
+    }
+    if (arg && arg !== "last") {
+        const matches = stageDirs().filter((d) => basename(d) === arg || basename(d).startsWith(arg));
+        const exact = matches.find((d) => basename(d) === arg);
+        if (exact || matches.length === 1) return join(exact ?? matches[0], "plan.md");
+        throw fail(matches.length ? `"${arg}" matches several stages: ${matches.map((d) => basename(d)).join(", ")}` : `no stage "${arg}" in ${STAGES_DIR}/`);
+    }
+    const remembered = readActive(project)?.plan ?? readJson(p.lastRun)?.plan;
+    if (remembered && existsSync(join(project, remembered))) return join(project, remembered);
+    const dirs = stageDirs();
+    if (dirs.length === 1) return join(dirs[0], "plan.md");
+    throw fail(dirs.length ? `no last run; name a stage: ${dirs.map((d) => basename(d)).join(", ")}` : `no stages in ${STAGES_DIR}/`);
+}
+
+function readText(file) {
+    return existsSync(file) ? readFileSync(file, "utf8") : "";
+}
+
+function parseProgress(stageDir) {
+    const text = readText(join(stageDir, "progress.md"));
+    const branch = text.match(/Branch:\s*`?([^`·\n]+?)`?\s*(·|$)/m)?.[1]?.trim() ?? null;
+    const steps = [];
+    for (const block of text.split(/(?=^## Step )/m).filter((b) => b.startsWith("## Step "))) {
+        const head = block.match(/^## Step (\d+):\s*(.+)$/m);
+        const status = block.match(/^Status:\s*(.+)$/m)?.[1]?.trim() ?? "?";
+        const subs = [...block.matchAll(/^- (\d+\.\d+)\b.*?—\s*([^—\n]+)$/gm)].map((m) => ({ id: m[1], state: m[2].trim() }));
+        if (head) steps.push({ n: head[1], name: head[2].trim(), status, subs });
+    }
+    return { branch, steps };
+}
+
+function planSteps(stageDir) {
+    return [...readText(join(stageDir, "plan.md")).matchAll(/^### (\d+)\.\s*(.+)$/gm)].map((m) => ({ n: m[1], name: m[2].trim() }));
+}
+
+function parseQuestions(stageDir) {
+    const text = readText(join(stageDir, "questions.md"));
+    return text
+        .split(/(?=^## Q\d+ · )/m)
+        .filter((b) => /^## Q\d+ · /.test(b))
+        .map((b) => ({
+            id: b.match(/^## (Q\d+)/)[1],
+            state: b.match(/^## Q\d+ · (\w+)/)[1],
+            gate: b.match(/^Gate:\s*(.+)$/m)?.[1]?.trim() ?? "",
+            question: b.match(/^Question:\s*(.+)$/m)?.[1]?.trim() ?? "",
+            suggests: b.match(/^Kitchen suggests:\s*(.+)$/m)?.[1]?.trim() ?? "",
+            answer: b.match(/^Answer:[ \t]*(.*)$/m)?.[1]?.trim() ?? "",
+        }));
+}
+
+function lastRunOfStage(stage) {
+    const id = runIds().filter((r) => r.startsWith(`${stage}-`)).at(-1);
+    if (!id) return null;
+    const entries = readJsonl(join(p.logs, `${id}.jsonl`));
+    const stop = entries.findLast((e) => e.event === "run_stop");
+    return { id, reason: stop?.reason ?? null, at: (stop ?? entries.at(-1))?.t };
+}
+
+function stageLine(stageDir) {
+    const stage = basename(stageDir);
+    const { steps } = parseProgress(stageDir);
+    const total = planSteps(stageDir).length;
+    const done = steps.filter((s) => s.status.startsWith("done")).length;
+    const open = parseQuestions(stageDir).filter((q) => q.state === "open");
+    const waiting = open.filter((q) => !q.answer).length;
+    const last = lastRunOfStage(stage);
+    const run = last ? `last run ${last.at?.slice(0, 16).replace("T", " ")} → ${last.reason ?? "no stop"}` : "never run";
+    const q = waiting ? ` · ${waiting} question(s) waiting` : open.length ? ` · ${open.length} answered, run to apply` : "";
+    return `${stage}: ${done}/${total} steps done${q} · ${run}`;
+}
+
+function stageStatus(stageDir, active) {
+    const stage = basename(stageDir);
+    const { branch, steps } = parseProgress(stageDir);
+    const byN = new Map(steps.map((s) => [s.n, s]));
+    const lines = [`Stage ${stage}${branch ? ` · branch ${branch}` : ""}`];
+    if (active) lines.push(`Run: ${active.run} is ACTIVE (debug ${active.debug})`);
+    else {
+        const last = lastRunOfStage(stage);
+        lines.push(last ? `Run: none active · last ${last.id} → ${last.reason ?? "no stop (crashed?)"}` : "Run: never run");
+    }
+    lines.push("", "Steps:");
+    for (const step of planSteps(stageDir)) {
+        const s = byN.get(step.n);
+        const subs = s?.subs.length ? ` (${s.subs.map((x) => `${x.id} ${x.state.split(/[ ·`]/)[0]}`).join(", ")})` : "";
+        lines.push(`  ${step.n}. ${step.name} — ${s?.status ?? "pending"}${subs}`);
+    }
+    const open = parseQuestions(stageDir).filter((q) => q.state === "open");
+    lines.push("", open.length ? "Open questions:" : "Open questions: none");
+    for (const q of open) {
+        lines.push(`  ${q.id} · ${q.gate}`, `     ${q.question}`);
+        if (q.suggests) lines.push(`     Kitchen suggests: ${q.suggests}`);
+        lines.push(q.answer ? `     Answered: ${q.answer} → continue with /kitchen:run` : "     Answer with /kitchen:answer approve | change: <what> | stop");
+    }
+    if (!open.length && !active) lines.push("", "Next: /kitchen:run");
+    return `${lines.join("\n")}\n`;
+}
+
+function brief(ids) {
+    const lines = [];
+    for (const id of ids) {
+        const entries = readJsonl(join(p.logs, `${id}.jsonl`));
+        if (entries.length === 0) continue;
+        const start = entries.find((e) => e.event === "run_start");
+        const stop = entries.findLast((e) => e.event === "run_stop");
+        lines.push(`Run ${id} · plugin ${entries[0].v ?? "?"} · ${fmtDuration(ms(entries[0].t, entries.at(-1).t))} · ended: ${stop?.reason ?? "no stop"}`);
+        if (start?.warning) lines.push(`  ! ${start.warning}`);
+        const watch = groupBy(entries.filter((e) => e.watch && e.event === "watch"), (e) => e.watch);
+        const corrections = entries.filter((e) => e.event === "corrected");
+        const blocked = entries.filter((e) => e.event === "blocked");
+        lines.push(
+            `  WATCH: ${watch.size ? [...watch].map(([k, v]) => `${k} ${v.length}`).join(", ") : "nothing"}`,
+            `  Corrections: ${corrections.length ? [...groupBy(corrections, (e) => e.rule)].map(([k, v]) => `${k} ${v.length}`).join(", ") : "none"}`,
+            `  Gates hit: ${blocked.length ? [...groupBy(blocked, (e) => e.rule)].map(([k, v]) => `${k} ${v.length}`).join(", ") : "none"}`,
+        );
+        const subs = entries.filter((e) => e.event === "subagent_start");
+        if (subs.length) lines.push(`  Subagents: ${[...groupBy(subs, (e) => e.agent)].map(([k, v]) => `${k} ×${v.length}`).join(", ")}`);
+        for (const d of entries.filter((e) => e.event === "decision")) {
+            lines.push(`  ${d.t.slice(11, 16)} ${d.decision}${d.step ? ` ${d.step}` : ""}${d.verdict ? ` ${d.verdict}` : ""}${d.why ? ` — ${String(d.why).slice(0, 100)}` : ""}`);
+        }
+        lines.push("");
+    }
+    lines.push("Full report: /kitchen:log --full · analysis: /kitchen:debrief");
+    return `${lines.join("\n")}\n`;
 }
 
 // A run that did not stop at a gate or at the end may have taken answers in the chat that never reached questions.md.

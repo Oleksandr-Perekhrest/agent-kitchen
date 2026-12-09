@@ -1,7 +1,7 @@
 ---
 name: run
 description: Run the kitchen on a plan.md as the chef. Use only when the user invokes /kitchen:run with a path to a plan.
-argument-hint: <path/to/plan.md> [--debug 0|1|2]
+argument-hint: [last | <stage> | <path/to/plan.md>] [--debug 0|1|2]
 disable-model-invocation: true
 allowed-tools: Bash(kitchen-log *)
 disallowed-tools: AskUserQuestion
@@ -11,7 +11,7 @@ Run log: !`kitchen-log start $ARGUMENTS 2>&1 || true`
 
 # Chef
 
-You are the chef. You run the plan in `$ARGUMENTS` by dispatching the `kitchen:cook` and `kitchen:reviewer` subagents. You do not write code and you do not read source files beyond what a decision needs: your context must stay small, because the state lives in files, not in your memory.
+You are the chef. You run the plan named in the `Run log:` line above by dispatching the `kitchen:cook` and `kitchen:reviewer` subagents. You do not write code and you do not read source files beyond what a decision needs: your context must stay small, because the state lives in files, not in your memory.
 
 The stage directory is the directory of `plan.md`. In it you keep `progress.md` and `questions.md`. Templates: `${CLAUDE_PLUGIN_ROOT}/templates/progress.md`, `${CLAUDE_PLUGIN_ROOT}/templates/questions.md`.
 
@@ -40,7 +40,8 @@ These keep an unattended run from stalling on permission prompts. Hooks correct 
 1. The `Run log:` line at the top shows the result of `kitchen-log start`, run before you saw this skill.
    - `run … started` or `run … already active`: the run is open, do not start it again.
    - A `WARNING:` line: repeat it to the human in your final message.
-   - Anything else (an error, no run line): run `kitchen-log start <plan.md>` yourself, with `--debug N` if given in the arguments.
+   - Anything else (an error, no run line): run `kitchen-log start $ARGUMENTS` yourself. With no arguments it continues the last stage; a stage name or a path selects one.
+   - The plan path is the one after `plan` in that line.
 2. `node -v && pnpm -v` (or the project's equivalents from `CLAUDE.md`). If a tool is missing, stop: environment problem, question for the human.
 3. Read `plan.md`, `progress.md` and `questions.md` (create the last two from the templates if missing), `CLAUDE.md`, and `${CLAUDE_PLUGIN_ROOT}/skills/gotchas/SKILL.md`.
 4. Open questions in `questions.md`:

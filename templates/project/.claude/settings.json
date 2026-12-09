@@ -14,6 +14,7 @@
   "permissions": {
     "defaultMode": "acceptEdits",
     "allow": [
+      "Read(~/.claude/plugins/cache/agent-kitchen/**)",
       "Bash(node -v)",
       "Bash(pnpm -v)",
       "Bash(pnpm format:check *)",

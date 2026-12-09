@@ -17,6 +17,8 @@ function segments(command) {
         .filter(Boolean);
 }
 
+const stripQuotes = (command) => command.replace(/'[^']*'|"[^"]*"/g, "''");
+
 const isSub = (agent, role) => typeof agent === "string" && agent.endsWith(`:${role}`);
 
 const ENV_FILE = /(^|\/)\.env(?!\.example\b)(\.[\w.-]+)?$/;
@@ -55,13 +57,37 @@ const REVIEWER_BASH_RULES = [
     { id: "reviewer-gh-write", seg: /^gh\s+(pr\s+(create|edit|comment|close|reopen|ready|review)|issue\s+(create|edit|comment|close))\b/ },
 ];
 
+// Not gates: the action is fine, the way of doing it is not. The agent corrects itself and continues.
+const TMP_TARGET = /^(\/dev\/|\/tmp\/|\$TMPDIR|\$\{TMPDIR\}|&\d)/;
+
+function bashFileWriteTarget(command) {
+    const unquoted = stripQuotes(normalize(command));
+    for (const match of unquoted.matchAll(/(?:^|[^0-9&>=<-])(?:&?>>?)\s*([^\s&|;<>()]+)/g)) {
+        if (!TMP_TARGET.test(match[1])) return match[1];
+    }
+    const tee = unquoted.match(/\btee\s+(?:-a\s+)?([^\s&|;]+)/);
+    if (tee && !TMP_TARGET.test(tee[1])) return tee[1];
+    return null;
+}
+
+const CORRECTION_RULES = [
+    {
+        id: "bash-file-write",
+        test: (command) => bashFileWriteTarget(command) !== null || /(^|[\s;&|])(sed\s+(-\S*i|--in-place)|perl\s+-\S*i|awk\s+-i\s+inplace)/.test(stripQuotes(normalize(command))),
+        fix: "Write and edit files only with the Write and Edit tools, never through Bash (no redirects, heredocs, tee, sed -i). Redo this as a Write or Edit call; keep the rest of the command, if still needed, as a separate Bash call.",
+    },
+    {
+        id: "exit-echo",
+        test: (command) => /\becho\b[^;&|]*\$\?/.test(command),
+        fix: "The Bash tool already reports the exit code. Run the command without `; echo $?` or similar.",
+    },
+];
+
 const SUBAGENT_BASH_RULES = [{ id: "subagent-push", seg: /^git\s+push\b/, why: "only the chef pushes and opens PRs" }];
 
 const WATCH_BASH = [
     { id: "adhoc-package-exec", seg: /^(npx|pnpm\s+dlx|yarn\s+dlx|bunx)\s/ },
 ];
-
-const stripQuotes = (command) => command.replace(/'[^']*'|"[^"]*"/g, "''");
 
 function matchRules(rules, command) {
     const parts = segments(command);
@@ -122,9 +148,21 @@ export function evaluate({ tool, input = {}, agent, branch, active }) {
         }
         const rule = matchRules(BASH_RULES, command) ?? currentBranchRule(command, branch) ?? pushToMainRule(command);
         if (rule) return { block: true, rule: rule.id, why: rule.why };
+        const correction = CORRECTION_RULES.find((c) => c.test(command));
+        if (correction) return { block: true, kind: "correction", rule: correction.id, why: correction.fix, watch: "correction" };
         const watched = matchRules(WATCH_BASH, command);
         if (watched) return { block: false, watch: watched.id };
         return null;
+    }
+
+    if (tool === "AskUserQuestion") {
+        return {
+            block: true,
+            kind: "correction",
+            rule: "ask-in-questions-md",
+            why: "During a kitchen run, questions never go to the chat: a run must not wait on a live answer. Raise it as a gate: append it to questions.md with the Edit tool, log it with `kitchen-log decision gate`, stop the run.",
+            watch: "correction",
+        };
     }
 
     if (reviewer && ["Edit", "Write", "MultiEdit", "NotebookEdit"].includes(tool)) {
@@ -142,6 +180,9 @@ export function evaluate({ tool, input = {}, agent, branch, active }) {
 }
 
 export function blockMessage(verdict, agent) {
+    if (verdict.kind === "correction") {
+        return `KITCHEN CORRECTION [${verdict.rule}]: ${verdict.why} This is not a gate: correct the approach and continue.`;
+    }
     const who = typeof agent === "string" && agent.includes(":")
         ? "You are a subagent: put this block, with the command you tried, at the top of your final report to the chef, then finish."
         : "Record a question in questions.md (Gate: " + verdict.rule + "), log it with `kitchen-log decision gate`, then stop and report.";

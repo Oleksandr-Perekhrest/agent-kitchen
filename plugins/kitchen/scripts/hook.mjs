@@ -30,6 +30,17 @@ const active = readActive(project);
 
 if (!active) process.exit(0);
 
+const runningFile = join(paths(project).state, "running.json");
+const running = () => readJson(runningFile) ?? {};
+
+// Notifications and permission requests may arrive without agent_type even when a subagent caused them.
+// Attribute them to the running subagent(s) when there are any, and say that the attribution is inferred.
+function attributedAgent() {
+    if (input.agent_type) return { agent: input.agent_type };
+    const types = [...new Set(Object.values(running()))];
+    return types.length ? { agent: types.join("+"), attributed: "inferred" } : { agent: "chef" };
+}
+
 const agent = input.agent_type || "chef";
 const level = debugLevel(active);
 const at = (min, entry) => {
@@ -52,7 +63,7 @@ try {
             if (verdict?.block) {
                 log(project, active, {
                     agent,
-                    event: "blocked",
+                    event: verdict.kind === "correction" ? "corrected" : "blocked",
                     rule: verdict.rule,
                     tool: input.tool_name,
                     summary,
@@ -93,13 +104,19 @@ try {
             break;
 
         // Concern 1: the kitchen should never need a human for routine commands.
-        case "PermissionRequest":
-            watch("permission_prompt", {
+        case "PermissionRequest": {
+            const who = attributedAgent();
+            const type = input.tool_name === "AskUserQuestion" ? "asked_human" : "permission_prompt";
+            log(project, active, {
+                ...who,
+                watch: type,
+                event: "watch",
                 tool: input.tool_name,
                 summary: summarizeTool(input.tool_name, input.tool_input),
-                suggestions: input.permission_suggestions ?? null,
+                ...(type === "permission_prompt" ? { suggestions: input.permission_suggestions ?? null } : {}),
             });
             break;
+        }
         case "PermissionDenied":
             watch("permission_denied", {
                 tool: input.tool_name,
@@ -111,7 +128,7 @@ try {
             const type = input.notification_type ?? input.type ?? null;
             const message = trunc(input.message, 300);
             if (!type || ["permission_prompt", "idle_prompt", "agent_needs_input", "elicitation_dialog"].includes(type)) {
-                watch("waiting_for_human", { type, message });
+                log(project, active, { ...attributedAgent(), watch: "waiting_for_human", event: "watch", type, message });
             } else {
                 at(1, { event: "notification", type, message });
             }
@@ -120,10 +137,13 @@ try {
 
         // Concern 2: the reviewer must leave the repository exactly as it found it.
         case "SubagentStart":
+            writeJson(runningFile, { ...running(), [input.agent_id]: agent });
             writeJson(snapshotFile(input.agent_id), { agent, ...gitSnapshot(project) });
             log(project, active, { agent, event: "subagent_start", agent_id: input.agent_id });
             break;
         case "SubagentStop": {
+            const { [input.agent_id]: _finished, ...stillRunning } = running();
+            writeJson(runningFile, stillRunning);
             const before = readJson(snapshotFile(input.agent_id));
             const after = gitSnapshot(project);
             rmSync(snapshotFile(input.agent_id), { force: true });
@@ -154,6 +174,11 @@ try {
             }
             break;
         }
+
+        // A human typing into the session during a run is an intervention the debrief must see.
+        case "UserPromptSubmit":
+            watch("human_intervention", { prompt: trunc(input.prompt, 500) });
+            break;
 
         case "PreCompact":
             watch("compaction", { trigger: input.trigger });

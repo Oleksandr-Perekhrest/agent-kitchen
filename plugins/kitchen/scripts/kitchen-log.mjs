@@ -70,6 +70,12 @@ switch (command) {
         if (!existsSync(planAbs)) fail(`plan not found: ${plan}`);
         ensureDirs(p);
         const previous = readActive(project);
+        const relPlan = relative(project, planAbs);
+        // The skill starts the run before the model sees it; the chef may call start again. Same plan, fresh run: no-op.
+        if (previous && previous.plan === relPlan && Date.now() - new Date(previous.started).getTime() < 10 * 60 * 1000) {
+            process.stdout.write(`run ${previous.run} already active (plugin ${previous.pluginVersion}, debug ${previous.debug})\n`);
+            break;
+        }
         if (previous) {
             log(project, previous, { agent: "chef", event: "run_stop", reason: "superseded_by_new_start" });
             closeActive(project, "superseded_by_new_start");
@@ -85,9 +91,11 @@ switch (command) {
             pluginVersion: pluginVersion(),
             debug: Number.isInteger(debug) ? debug : 1,
         };
+        const warning = previousRunWarning(stage);
         writeActive(project, active);
-        log(project, active, { agent: "chef", event: "run_start", plan: active.plan, debug: active.debug });
+        log(project, active, { agent: "chef", event: "run_start", plan: active.plan, debug: active.debug, ...(warning ? { warning } : {}) });
         process.stdout.write(`run ${active.run} started (plugin ${active.pluginVersion}, debug ${active.debug})\n`);
+        if (warning) process.stdout.write(`WARNING: ${warning}\n`);
         break;
     }
     case "decision": {
@@ -135,6 +143,17 @@ switch (command) {
     }
     default:
         fail("commands: start, decision, alerts, stop, status, list, summary");
+}
+
+// A run that did not stop at a gate or at the end may have taken answers in the chat that never reached questions.md.
+function previousRunWarning(stage) {
+    const runs = runIds().filter((r) => r.startsWith(`${stage}-`));
+    const last = runs.at(-1);
+    if (!last) return null;
+    const stop = readJsonl(join(p.logs, `${last}.jsonl`)).findLast((e) => e.event === "run_stop");
+    const reason = stop?.reason ?? "no run_stop (crashed or interrupted)";
+    if (["gate", "done", "escalation", "limit"].includes(reason)) return null;
+    return `previous run ${last} ended with "${reason}". Anything the human said in that session may not be in questions.md: tell the human before continuing.`;
 }
 
 function runIds() {
@@ -200,7 +219,9 @@ function summarize(ids) {
         lines.push(`- Plugin version: ${first.v ?? "?"}; debug level: ${start?.debug ?? "?"}`);
         lines.push(`- Plan: ${start?.plan ?? "?"}`);
         lines.push(`- Duration: ${fmtDuration(ms(first.t, lastEntry.t))}; ended: ${stop?.reason ?? "still active or crashed (no run_stop)"}`);
-        lines.push(`- Log entries: ${entries.length}`, "");
+        lines.push(`- Log entries: ${entries.length}`);
+        if (start?.warning) lines.push(`- Start warning: ${start.warning}`);
+        lines.push("");
 
         const watchEntries = entries.filter((e) => e.watch);
         lines.push("## WATCH", "");
@@ -211,6 +232,9 @@ function summarize(ids) {
                 "permission_prompt",
                 "permission_denied",
                 "waiting_for_human",
+                "asked_human",
+                "human_intervention",
+                "correction",
                 "reviewer_mutation",
                 "reviewer_write_attempt",
                 "cook_no_commit",
@@ -228,7 +252,10 @@ function summarize(ids) {
                     const unique = new Map();
                     for (const e of group) unique.set(`${e.tool} ${e.summary}`, e);
                     lines.push("| Agent | Tool | Command or path | Candidate allow rule |", "|---|---|---|---|");
-                    for (const e of unique.values()) lines.push(`| ${e.agent} | ${e.tool} | \`${String(e.summary ?? "").replace(/\|/g, "\\|")}\` | \`${suggestRule(e)}\` |`);
+                    for (const e of unique.values()) {
+                        const who = e.attributed ? `${e.agent} (inferred)` : e.agent;
+                        lines.push(`| ${who} | ${e.tool} | \`${String(e.summary ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ")}\` | \`${suggestRule(e)}\` |`);
+                    }
                 } else {
                     for (const e of group) {
                         const { t, run, v, watch, event, ...detail } = e;
@@ -237,6 +264,16 @@ function summarize(ids) {
                 }
                 lines.push("");
             }
+        }
+
+        const corrected = entries.filter((e) => e.event === "corrected");
+        lines.push("## Corrections (wrong way, redone)", "");
+        if (corrected.length === 0) lines.push("None.", "");
+        else {
+            const byRule = groupBy(corrected, (e) => `${e.agent} · ${e.rule}`);
+            lines.push("| Agent · rule | Count | Example |", "|---|---|---|");
+            for (const [key, group] of byRule) lines.push(`| ${key} | ${group.length} | \`${String(group[0].summary ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ").slice(0, 120)}\` |`);
+            lines.push("");
         }
 
         const blocked = entries.filter((e) => e.event === "blocked");
@@ -276,7 +313,15 @@ function summarize(ids) {
         const results = entries.filter((e) => e.event === "tool_result");
         const failures = results.filter((e) => e.ok === false);
         lines.push("## Tools", "");
-        if (results.length === 0) lines.push("No tool results logged (debug level 0?).", "");
+        if (results.length === 0) {
+            const level = start?.debug ?? 1;
+            lines.push(
+                level === 0
+                    ? "Debug level 0: tool calls are not logged."
+                    : `No tool results logged although debug is ${level}: the run ended before any tool call, or the hooks failed (look for "hook error" in the Claude Code output).`,
+                "",
+            );
+        }
         else {
             const byTool = groupBy(results, (e) => `${e.agent} · ${e.tool}`);
             lines.push("| Agent · tool | Calls | Failures | Total time |", "|---|---|---|---|");

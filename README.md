@@ -42,6 +42,7 @@ Key principles:
 | `templates/project/` | Starter files for a new project: settings with allowlist, gitignore lines | Copied once |
 | `playbook/` | Process, git, CI, conventions — for the human and the brain | Read |
 | `decisions/` | Decision records about this system itself ([index](decisions/README.md)) | — |
+| `claude-project/` | Instructions and context for the claude.ai project where the plugin is developed | — |
 | `test/` | Plugin tests: guard rules and end-to-end runs (`npm test`) | — |
 
 Shared, evolving parts (agents, rules, gotchas) are **connected** as a plugin so every project gets improvements. Project starter files are **copied** once because each project diverges.

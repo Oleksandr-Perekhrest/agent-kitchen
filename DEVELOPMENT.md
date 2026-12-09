@@ -42,6 +42,7 @@ Decision records with the reasoning: [decisions/](decisions/README.md).
 | `templates/project/` | Copied once into a project: settings with allowlist and status line, ignore snippets |
 | `test/` | `guard.test.mjs` (rules), `kitchen.test.mjs` (end-to-end in throwaway git repos) |
 | `decisions/` | Decision records about the system itself |
+| `claude-project/` | Instructions and context for the claude.ai project where the plugin is developed; recreate it on any account from here |
 
 ## Development loop
 
@@ -67,6 +68,10 @@ Decision records with the reasoning: [decisions/](decisions/README.md).
 - **Free user text never goes into a `!` shell injection** in a skill; the model calls `kitchen-log` with the text single-quoted.
 - **Commands for the human:** no inline comments (zsh), one slash command per message, chains start with `test -f <patch> &&` when they apply a patch.
 - **Hooks never break a session:** logging errors are swallowed and logged as `hook_error`; only guard verdicts exit 2.
+
+## The Claude Project
+
+Design and development happen in a claude.ai project whose instructions and context are kept in [claude-project/](claude-project/README.md), so the project can be recreated on any account. When the state changes (a release, a finished stage, a new decision), update `claude-project/context.md` in the same patch, then replace the project's knowledge copy.
 
 ## Working without the GitHub connector
 

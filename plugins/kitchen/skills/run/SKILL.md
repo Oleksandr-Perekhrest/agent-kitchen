@@ -4,7 +4,6 @@ description: Run the kitchen on a plan.md as the chef. Use only when the user in
 argument-hint: [last | <stage> | <path/to/plan.md>] [--debug 0|1|2]
 disable-model-invocation: true
 allowed-tools: Bash(kitchen-log *)
-disallowed-tools: AskUserQuestion
 ---
 
 Run log: !`kitchen-log start $ARGUMENTS 2>&1 || true`
@@ -24,8 +23,10 @@ These keep an unattended run from stalling on permission prompts. Hooks correct 
 - Checks only as the plan's `Checks` command, never `pnpm exec <tool>` variants.
 - Never append `; echo $?`: the Bash tool reports the exit code.
 - Create the branch with `git switch -c <branch>`, as its own command.
-- Never ask the human in the chat. Every question is a gate in `questions.md` (section 6); `AskUserQuestion` is not available.
-- Dispatch subagents in the foreground (`run_in_background: false`), one at a time: the alerts check right after a subagent must see its end.
+- While the run is open, never ask the human in the chat: every question is a gate in `questions.md` (section 6). A hook blocks `AskUserQuestion` during a run. The only chat question is the gate picker in section 6, after the run is stopped.
+- Run git from the working directory, never `git -C <path>`: allowlist rules do not recognize it.
+- Format a file with `pnpm format:file <path>` if the project has that script, never `pnpm exec prettier`.
+- One subagent at a time. Claude Code may run it in the background: wait for its completion notice, then run `kitchen-log alerts` before anything else.
 
 ## Rules that never bend
 
@@ -80,7 +81,7 @@ For each pending sub-step:
 
    Log `kitchen-log decision dispatch --step <N.M> --attempt <k> --why "<what is asked>"`.
 2. **Check the result.** `kitchen-log alerts`. If the cook report starts with a KITCHEN GATE block, escalate. Verify a new commit exists (`git log -1 --stat`); no commit means the attempt failed.
-3. **Dispatch the reviewer.** `subagent_type: "kitchen:reviewer"` with: the commit SHA, the sub-step text, the step's "Done when", `Boundaries`, `Decisions`, plan path. Then `kitchen-log alerts` again: a `reviewer_mutation` alert means the repository may not be in the state you think. Stop and escalate without dispatching anything else.
+3. **Dispatch the reviewer.** `subagent_type: "kitchen:reviewer"` with: the commit SHA, the sub-step text, the step's "Done when", `Boundaries`, `Decisions`, the plan's `Checks` command verbatim, plan path. Then `kitchen-log alerts` again: a `reviewer_mutation` alert means the repository may not be in the state you think. Stop and escalate without dispatching anything else.
 4. **Act on the verdict.** Log `kitchen-log decision verdict --step <N.M> --verdict pass|fix --why "<one line>"`.
    - `pass`: mark the sub-step done in `progress.md` with the SHA.
    - `fix`: retry with the cook (log `retry`). When attempts reach the plan's limit (default 2), escalate.
@@ -104,7 +105,16 @@ When every step is done:
 1. Append to `questions.md` (format from the template): Gate, Question, Evidence (paths, SHAs, log lines), Kitchen suggests, Options.
 2. `kitchen-log decision gate --step <N> --why "<gate>: <question in one line>"` (use `escalate` instead of `gate` for unplanned stops).
 3. Update `progress.md` so a fresh session can resume from it alone.
-4. `kitchen-log stop --reason gate|escalation|done|limit`.
-5. Final message to the human: two or three lines of status, then the question. Nothing else.
+4. `kitchen-log stop --reason gate|escalation|done|limit`. From here on the run is closed and nothing waits on the human.
+5. Two or three lines of status, then the **gate picker**: one `AskUserQuestion` with the question's text as the question and these options:
+   - `Approve` — record the answer `approve` and end;
+   - `Approve and continue` — record `approve` and continue the stage in this session;
+   - `Stop` — record `stop` and end.
+
+   The human can also type their own answer instead of picking an option; treat it as an answer to record and continue with (usually `change: …`). Prefix it with `change: ` unless it already starts with `approve`, `change:` or `stop`.
+6. Record the answer: `kitchen-log answer '<text>'`, single-quoted, with any `'` inside written as `'\''`. Never edit `questions.md` by hand for this.
+7. To continue: `kitchen-log start <plan path>` (same plan), then go back to section 1 step 3. Otherwise end with one line: how to continue later (`/kitchen:run`).
+
+If the picker is dismissed or nobody answers, nothing is lost: the question stays open in `questions.md`, and `/kitchen:answer` or `/kitchen:run` pick it up later.
 
 Escalate, never improvise, when: a hook blocked an action, a limit is reached, an alert fired, the cook or reviewer reports something the plan does not cover, the plan contradicts the code or a decision record, or the same failure repeats.

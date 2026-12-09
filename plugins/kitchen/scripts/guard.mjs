@@ -133,6 +133,7 @@ function fileRule(tool, filePath, active) {
     if (LOCKFILES.has(name)) return { id: "new-dependency", why: "lockfiles change only through the package manager" };
     if (active?.plan && filePath.endsWith(active.plan)) return { id: "plan-edit", why: "the kitchen never edits plan.md; a wrong plan is a question for the brain" };
     if (/(^|\/)skills\/gotchas\//.test(filePath)) return { id: "protected-path", why: "gotchas change only through a PR to agent-kitchen" };
+    if (/(^|\/)docs\/roadmap\.md$/.test(filePath)) return { id: "roadmap-edit", why: "the roadmap belongs to the brain; the kitchen changes stage status only through kitchen-log" };
     return null;
 }
 

@@ -208,3 +208,16 @@ test("kitchen-log init writes an accepted package and nothing from a rejected on
     assert.match(imported.stdout, /NEXT_STAGE 04-relative/);
     assert.match(kl("plan-check", "04").stdout, /^OK docs\/stages\/04-relative\/plan\.md/m);
 });
+
+test("kitchen-log init leaves exactly the brain files for the chef's own commit", () => {
+    const dir = projectWith({ "docs/roadmap.md": ROADMAP(), "src/a.ts": "a\n" });
+    const git = (...args) => spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+    git("init", "-q", "-b", "main");
+    git("add", "-A");
+    git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "init");
+    writeFileSync(join(dir, "p.md"), pkg({ "docs/stages/04-relative/plan.md": PLAN, "docs/product.md": "# Product\n" }));
+    const env = { ...process.env, CLAUDE_PROJECT_DIR: dir, PATH: `${join(ROOT, "plugins", "kitchen", "bin")}:${process.env.PATH}` };
+    assert.equal(spawnSync("kitchen-log", ["init", join(dir, "p.md")], { cwd: dir, env, encoding: "utf8" }).status, 0);
+    const changed = git("status", "--porcelain", "--untracked-files=all").stdout.trimEnd().split("\n").map((l) => l.slice(3)).filter((f) => f !== "p.md").sort();
+    assert.deepEqual(changed, ["docs/product.md", "docs/roadmap.md", "docs/stages/04-relative/plan.md"]);
+});

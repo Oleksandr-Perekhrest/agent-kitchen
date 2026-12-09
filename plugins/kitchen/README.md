@@ -9,7 +9,7 @@ Claude Code plugin that executes a `plan.md` (see [templates/plan.md](../../temp
 | `kitchen:reviewer` | `agents/reviewer.md` | Read-only review of one commit; returns `VERDICT: pass` or `VERDICT: fix` |
 | `/kitchen:debrief [run]` | `skills/debrief/` | Analyzes a run log and proposes changes; changes nothing |
 | Gotchas | `skills/gotchas/` | Known pitfalls: index plus topic files |
-| Guard and log | `hooks/hooks.json`, `scripts/hook.mjs`, `scripts/guard.mjs` | Hard stops and the event log; active only during a run |
+| Guard and log | `hooks/hooks.json`, `scripts/hook.mjs`, `scripts/guard.mjs` | Hard stops (gates for the human), corrections (redo it the right way) and the event log; active only during a run |
 | `kitchen-log` | `bin/kitchen-log` | Run start and stop, chef decisions, alerts, deterministic summary |
 
 ## Install
@@ -54,7 +54,10 @@ Logged at every level, into the main log and a separate `.watch.jsonl`, and show
 |---|---|---|
 | `permission_prompt` | Unattended runs: the kitchen needed a human to approve a command, so the allowlist has a gap | `PermissionRequest` hook |
 | `permission_denied` | Same, the command was refused | `PermissionDenied` hook |
-| `waiting_for_human` | The session sat waiting for input | `Notification` hook |
+| `waiting_for_human` | The session sat waiting for input; attributed to the running subagent when there is one (`inferred`) | `Notification` hook |
+| `asked_human` | An agent tried to ask in the chat instead of `questions.md` | `PermissionRequest` for `AskUserQuestion` |
+| `human_intervention` | The human typed into the session during a run | `UserPromptSubmit` hook |
+| `correction` | An agent did something the wrong way (file write through Bash, `echo $?`, chat question) and was told to redo it | Guard in `PreToolUse` |
 | `reviewer_write_attempt` | Reviewer integrity: the reviewer tried to change something and was blocked | Guard in `PreToolUse` |
 | `reviewer_mutation` | Reviewer integrity: the repository differs after the reviewer ran (HEAD, branch, working tree or diff) | Git snapshot at `SubagentStart` vs `SubagentStop`; also raises an alert that stops the chef |
 | `cook_no_commit`, `cook_dirty_tree` | The cook finished without a commit, or left uncommitted changes | Same snapshot |

@@ -75,6 +75,7 @@ export function closeActive(project, reason) {
     const closed = { ...active, ended: new Date().toISOString(), endReason: reason };
     writeJson(p.lastRun, closed);
     rmSync(p.active, { force: true });
+    rmSync(join(p.state, "running.json"), { force: true });
     return closed;
 }
 

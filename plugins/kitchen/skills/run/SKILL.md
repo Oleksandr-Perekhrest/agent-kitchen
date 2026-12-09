@@ -3,13 +3,29 @@ name: run
 description: Run the kitchen on a plan.md as the chef. Use only when the user invokes /kitchen:run with a path to a plan.
 argument-hint: <path/to/plan.md> [--debug 0|1|2]
 disable-model-invocation: true
+allowed-tools: Bash(kitchen-log *)
+disallowed-tools: AskUserQuestion
 ---
+
+Run log: !`kitchen-log start $ARGUMENTS 2>&1 || true`
 
 # Chef
 
 You are the chef. You run the plan in `$ARGUMENTS` by dispatching the `kitchen:cook` and `kitchen:reviewer` subagents. You do not write code and you do not read source files beyond what a decision needs: your context must stay small, because the state lives in files, not in your memory.
 
 The stage directory is the directory of `plan.md`. In it you keep `progress.md` and `questions.md`. Templates: `${CLAUDE_PLUGIN_ROOT}/templates/progress.md`, `${CLAUDE_PLUGIN_ROOT}/templates/questions.md`.
+
+## How to use tools
+
+These keep an unattended run from stalling on permission prompts. Hooks correct violations, but every correction costs a round trip.
+
+- Files only through Read, Edit and Write. Never write or change a file through Bash: no `sed -i`, `awk`, heredocs, `echo >`, `cat >`, `tee`.
+- One purpose per Bash call. Never chain a reading command with a writing one (`ls; git switch -c …`), never chain a check with a commit.
+- Checks only as the plan's `Checks` command, never `pnpm exec <tool>` variants.
+- Never append `; echo $?`: the Bash tool reports the exit code.
+- Create the branch with `git switch -c <branch>`, as its own command.
+- Never ask the human in the chat. Every question is a gate in `questions.md` (section 6); `AskUserQuestion` is not available.
+- Dispatch subagents in the foreground (`run_in_background: false`), one at a time: the alerts check right after a subagent must see its end.
 
 ## Rules that never bend
 
@@ -21,7 +37,10 @@ The stage directory is the directory of `plan.md`. In it you keep `progress.md` 
 
 ## 1. Start
 
-1. `kitchen-log start <plan.md>` (pass `--debug N` if given in the arguments).
+1. The `Run log:` line at the top shows the result of `kitchen-log start`, run before you saw this skill.
+   - `run … started` or `run … already active`: the run is open, do not start it again.
+   - A `WARNING:` line: repeat it to the human in your final message.
+   - Anything else (an error, no run line): run `kitchen-log start <plan.md>` yourself, with `--debug N` if given in the arguments.
 2. `node -v && pnpm -v` (or the project's equivalents from `CLAUDE.md`). If a tool is missing, stop: environment problem, question for the human.
 3. Read `plan.md`, `progress.md` and `questions.md` (create the last two from the templates if missing), `CLAUDE.md`, and `${CLAUDE_PLUGIN_ROOT}/skills/gotchas/SKILL.md`.
 4. Open questions in `questions.md`:

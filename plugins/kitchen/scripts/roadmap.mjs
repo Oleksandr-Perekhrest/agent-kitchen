@@ -8,12 +8,16 @@
 //   | 03-days      | Days in durations     | planned     |
 //
 // Statuses: planned (no plan yet) · ready (plan committed) · next (the stage to take) · in progress · done · dropped
+//
+// Under the table, a "## Stages" section holds one "### <stage>" subsection per stage:
+// Result, Tasks, Questions, Answers, Depends on. The kitchen does not parse it; check-package requires it for open stages.
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const ROADMAP = join("docs", "roadmap.md");
 export const CLOSED = new Set(["done", "dropped"]);
+export const STATUSES = new Set(["planned", "ready", "next", "in progress", "done", "dropped"]);
 
 const clean = (cell) =>
     cell
@@ -29,7 +33,12 @@ function splitRow(line) {
 export function readRoadmap(project) {
     const file = join(project, ROADMAP);
     if (!existsSync(file)) return null;
-    const lines = readFileSync(file, "utf8").split("\n");
+    return parseRoadmap(readFileSync(file, "utf8"), file);
+}
+
+// Parses roadmap text; `file` is where setStatus writes it back (null: in memory only).
+export function parseRoadmap(text, file = null) {
+    const lines = text.split("\n");
     const headerAt = lines.findIndex((l) => /^\s*\|/.test(l) && /stage/i.test(l) && /status/i.test(l));
     if (headerAt === -1) return null;
     const header = splitRow(lines[headerAt]).map((c) => clean(c).toLowerCase());
@@ -49,6 +58,13 @@ export function readRoadmap(project) {
 }
 
 export function setStatus(roadmap, stage, status) {
+    if (!setCell(roadmap, stage, status)) return false;
+    writeFileSync(roadmap.file, roadmap.lines.join("\n"));
+    return true;
+}
+
+// Changes the Status cell in memory; text(roadmap) gives the result.
+export function setCell(roadmap, stage, status) {
     const row = roadmap.stages.find((s) => s.stage === stage);
     if (!row) return false;
     const cells = splitRow(roadmap.lines[row.line]);
@@ -57,8 +73,21 @@ export function setStatus(roadmap, stage, status) {
     cells[roadmap.col.status] = `${" ".repeat(Math.max(pad, 1))}${status} `;
     roadmap.lines[row.line] = `|${cells.join("|")}|`;
     row.status = status;
-    writeFileSync(roadmap.file, roadmap.lines.join("\n"));
     return true;
+}
+
+export const roadmapText = (roadmap) => roadmap.lines.join("\n");
+
+// Stage names that have a "### <stage>" heading under "## Stages".
+export function stageSections(roadmap) {
+    const start = roadmap.lines.findIndex((l) => /^##\s+Stages\s*$/.test(l));
+    if (start === -1) return new Set();
+    const names = new Set();
+    for (let i = start + 1; i < roadmap.lines.length && !/^##\s/.test(roadmap.lines[i]); i++) {
+        const m = roadmap.lines[i].match(/^###\s+`?([^\s`:]+)`?/);
+        if (m) names.add(m[1]);
+    }
+    return names;
 }
 
 // The first stage after the last closed one that is not closed itself.

@@ -42,7 +42,7 @@ These keep an unattended run from stalling on permission prompts. Hooks correct 
 1. The `Run log:` line at the top shows the result of `kitchen-log start`, run before you saw this skill.
    - `run … started` or `run … already active`: the run is open, do not start it again.
    - `NEXT_STAGE <stage> …`: no run is open; the last stage is done and the next one has a plan. Ask with one `AskUserQuestion`: "Start stage <stage>: <goal>?", options `Start` and `Not now`. `Start` → `kitchen-log start <stage>` and continue with step 2. `Not now` → end in one line.
-   - `NEEDS_PLAN …` or `ROADMAP_DONE …`: no run is open, and the next move belongs to the brain center. Repeat the message to the human in plain words: which stage is next or that the roadmap is finished, what the brain has to produce (a `plan.md` from `templates/plan.md`, or new roadmap rows) and the brain center link if the message has one. Then end. Never write plans or roadmap rows yourself.
+   - `NEEDS_PLAN …` or `ROADMAP_DONE …`: no run is open, and the next move belongs to the brain center. Repeat the message to the human in plain words: which stage is next or that the roadmap is finished, that the brain delivers a package (a stage plan, or new roadmap stages) which `/kitchen:init <package.md>` imports, and the brain center link if the message has one. Then end. Never write plans or roadmap rows yourself.
    - A `WARNING:` line: repeat it to the human in your final message.
    - Anything else (an error, no run line): run `kitchen-log start $ARGUMENTS` yourself. With no arguments it continues the last stage; a stage name or a path selects one.
    - The plan path is the one after `plan` in that line.
@@ -56,7 +56,7 @@ These keep an unattended run from stalling on permission prompts. Hooks correct 
 
 If the current branch is `main`, create the branch recorded in `progress.md`, or `feat/<stage>` (`fix/`, `chore/`, `docs/` when the plan's goal says so), and record it in `progress.md`. Commit nothing on `main`.
 
-`docs/roadmap.md` may carry uncommitted status changes made by `kitchen-log` (a stage marked `done` after its merge, the next one `in progress`). They ride with the first commit on the new branch, together with the stage files.
+`docs/roadmap.md` may carry uncommitted status changes made by `kitchen-log` (a stage marked `done` after its merge, the next one `in progress`), and a package imported with `/kitchen:init` leaves `docs/roadmap.md`, `docs/product.md` and the stage's `plan.md` uncommitted. They ride with the first commit on the new branch, together with the stage files: check `git status` and stage them file by file.
 
 ## 3. Current step
 

@@ -5,6 +5,7 @@ Claude Code plugin that executes a `plan.md` (see [templates/plan.md](../../temp
 | Component | Path | What it does |
 |---|---|---|
 | `/kitchen:run [<stage> \| <plan.md>] [--debug N]` | `skills/run/` | The chef: breaks steps into sub-steps, dispatches cook and reviewer, keeps `progress.md` and `questions.md`, raises gates. No argument: continues the last stage if it is not done; otherwise offers the next stage from `docs/roadmap.md`, or hands over to the brain center when the next stage has no plan or the roadmap is finished |
+| `/kitchen:init <package.md>` | `skills/init/` | Imports a package from the brain center: `docs/roadmap.md`, `docs/product.md`, stage plans. Checks it first (`scripts/package.mjs`) and writes nothing if a check fails; keeps the kitchen's statuses; a stage with a plan becomes `ready`. Commits nothing |
 | `/kitchen:status [stage]` | `skills/status/` | Stage, steps with sub-steps, open questions, last run |
 | `/kitchen:answer <text>` | `skills/answer/` | Writes the answer into the open question: `approve`, `change: <what>`, `stop` |
 | `/kitchen:log [last \| <run> \| <stage>] [--full]` | `skills/log/` | Short run summary; `--full` for the complete report |
@@ -13,14 +14,16 @@ Claude Code plugin that executes a `plan.md` (see [templates/plan.md](../../temp
 | `/kitchen:debrief [run]` | `skills/debrief/` | Analyzes a run log and proposes changes; changes nothing |
 | Gotchas | `skills/gotchas/` | Known pitfalls: index plus topic files |
 | Guard and log | `hooks/hooks.json`, `scripts/hook.mjs`, `scripts/guard.mjs` | Hard stops (gates for the human), corrections (redo it the right way) and the event log; active only during a run |
-| `kitchen-log` | `bin/kitchen-log` | Run start and stop, chef decisions, alerts, status, answers, deterministic summaries |
+| `kitchen-log` | `bin/kitchen-log` | Run start and stop, chef decisions, alerts, status, answers, package import, `plan-check`, deterministic summaries |
+| Package check | `scripts/check-package.mjs` | `node check-package.mjs <package.md>`: the same checks without a project, for the brain before it delivers a package |
 
 Stages live in `docs/stages/<stage>/`, in the order of `docs/roadmap.md` (template: [templates/roadmap.md](../../templates/roadmap.md)). The brain owns the roadmap; the kitchen changes only stage status, through `kitchen-log`. A stage is named by its folder or a unique prefix: `/kitchen:run 01` is `docs/stages/01-plural-uk/plan.md`.
 
 A typical loop:
 
 ```
-/kitchen:run 01
+/kitchen:init ~/Downloads/package.md
+/kitchen:run
 /kitchen:status
 /kitchen:answer approve
 /kitchen:run

@@ -7,6 +7,8 @@
 //   kitchen-log log [run-id | last | <stage>] [--full]
 //   kitchen-log next                        what /kitchen:run without arguments would take
 //   kitchen-log merged                      after the human merged the stage PR: verify, mark done, point at the next stage
+//   kitchen-log init <package.md>           write a brain package (roadmap, product notes, stage plans) into the project
+//   kitchen-log plan-check [<stage> | <plan.md>]   mechanical checks of a plan
 //   kitchen-log decision <type> [--step S] [--attempt N] [--verdict V] [--why "..."] [--key value ...]
 //       types: breakdown, dispatch, verdict, retry, escalate, gate, step_done, plan_done, note
 //   kitchen-log alerts [--peek]
@@ -17,8 +19,10 @@
 
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkPlan, prepareImport, stageOfPlan } from "./package.mjs";
 import { CLOSED, nextOpen, readRoadmap, setStatus } from "./roadmap.mjs";
 import {
     closeActive,
@@ -218,6 +222,38 @@ switch (command) {
         process.stdout.write(`${id} answered: ${text}\nContinue with /kitchen:run\n`);
         break;
     }
+    case "init": {
+        const arg = positional.join(" ").trim();
+        if (!arg) fail("init needs the path to a package file, e.g. kitchen-log init '~/Downloads/package.md'");
+        const file = resolve(arg.replace(/^~(?=\/|$)/, homedir()));
+        if (!existsSync(file)) fail(`package not found: ${arg}`);
+        const { writes, errors, warnings } = prepareImport(project, readFileSync(file, "utf8"));
+        for (const w of warnings) process.stdout.write(`warn  ${w}\n`);
+        if (errors.length) {
+            for (const e of errors) process.stdout.write(`error ${e}\n`);
+            process.stdout.write(`PACKAGE_REJECTED ${errors.length} error(s), nothing written. The package goes back to the brain center with these errors.\n`);
+            process.exit(1);
+        }
+        for (const w of writes) {
+            const target = join(project, w.path);
+            mkdirSync(dirname(target), { recursive: true });
+            writeFileSync(target, w.content);
+            process.stdout.write(`wrote ${w.path}\n`);
+        }
+        const planned = writes.map((w) => stageOfPlan(w.path)).filter(Boolean);
+        process.stdout.write(`PACKAGE_IMPORTED ${writes.length} file(s)${planned.length ? `, plans: ${planned.join(", ")}` : ""}. Nothing is committed: the files ride with the first commit on the stage branch.\n`);
+        process.stdout.write(`${decideNext().text}\n`);
+        break;
+    }
+    case "plan-check": {
+        const planAbs = resolvePlan(positional[0]);
+        const { errors, warnings } = checkPlan(readFileSync(planAbs, "utf8"));
+        for (const w of warnings) process.stdout.write(`warn  ${w}\n`);
+        for (const e of errors) process.stdout.write(`error ${e}\n`);
+        process.stdout.write(errors.length ? `FAIL ${relative(project, planAbs)}: ${errors.length} error(s)\n` : `OK ${relative(project, planAbs)}\n`);
+        if (errors.length) process.exit(1);
+        break;
+    }
     case "log": {
         const target = typeof flags.stage === "string" ? flags.stage : positional[0];
         const ids = pickRuns(target === "last" ? undefined : target, { stage: stageNameOrUndefined(target) });
@@ -226,7 +262,7 @@ switch (command) {
         break;
     }
     default:
-        fail("commands: start, status, stages, answer, log, decision, alerts, stop, list, summary");
+        fail("commands: start, status, stages, answer, log, init, plan-check, next, merged, decision, alerts, stop, list, summary");
 }
 
 function stageDirs() {
@@ -421,7 +457,7 @@ function decideNext() {
     if (!candidate) {
         return {
             kind: "finished",
-            text: `ROADMAP_DONE ${done}No stage left${roadmap ? " in docs/roadmap.md" : ""}. Next is the brain's turn: review the roadmap or add a stage, then commit its plan.${brain}`,
+            text: `ROADMAP_DONE ${done}No stage left${roadmap ? " in docs/roadmap.md" : ""}. Next is the brain's turn: review the roadmap or add stages and deliver a package; import it with /kitchen:init <package.md>.${brain}`,
         };
     }
     const hasPlan = existsSync(join(project, STAGES_DIR, candidate.stage, "plan.md"));
@@ -429,7 +465,7 @@ function decideNext() {
         return {
             kind: "needsPlan",
             stage: candidate.stage,
-            text: `NEEDS_PLAN ${done}Next in the roadmap is ${candidate.stage}${candidate.goal ? ` (${candidate.goal})` : ""}, but ${STAGES_DIR}/${candidate.stage}/plan.md does not exist. Next is the brain's turn: write and commit the plan from templates/plan.md.${brain}`,
+            text: `NEEDS_PLAN ${done}Next in the roadmap is ${candidate.stage}${candidate.goal ? ` (${candidate.goal})` : ""}, but ${STAGES_DIR}/${candidate.stage}/plan.md does not exist. Next is the brain's turn: it writes the plan and delivers a package; import it with /kitchen:init <package.md>.${brain}`,
         };
     }
     return {

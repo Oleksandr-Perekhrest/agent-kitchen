@@ -5,7 +5,8 @@ How the system is built, how to change it safely, and where it stands. Read this
 ## The system in one picture
 
 ```
-BRAIN (human + Claude)                         KITCHEN (Claude Code + plugin "kitchen")
+BRAIN (human + Claude, templates/brain/)       KITCHEN (Claude Code + plugin "kitchen")
+docs/product.md  ── what and why               /kitchen:init <package.md> → checks, writes brain files
 docs/roadmap.md  ── stages in order            /kitchen:run  → chef (main session)
 docs/stages/<s>/plan.md ── the contract  ───►     ├─ kitchen:cook      one sub-step, fresh context, commits
                                                   ├─ kitchen:reviewer  read-only review of the commit
@@ -15,6 +16,7 @@ docs/stages/<s>/plan.md ── the contract  ───►     ├─ kitchen:coo
 human: answers gates, merges PRs, approves gotchas
 ```
 
+- **The brain delivers a package**: one markdown file with whole brain files (`templates/package.md`). `/kitchen:init` checks it and writes it, or writes nothing; the brain checks it first with `scripts/check-package.mjs`.
 - **State lives in files and git**, never in an agent's context: `plan.md` (brain → kitchen, read-only for the kitchen), `progress.md` and `questions.md` (kept by the chef), `docs/roadmap.md` (brain-owned; the kitchen changes only Status), `.kitchen/` (run log, gitignored).
 - **Short runs.** A run is one `/kitchen:run` until a gate, an escalation or the end. Gates are deferred questions: the run stops, the human answers (`/kitchen:answer` or the picker), the next run continues from files.
 - **Mechanics over prompts.** Anything that must hold is a hook (gate or correction), not a sentence in a prompt. Prompts say how to work; hooks make the important parts true.
@@ -28,6 +30,7 @@ Decision records with the reasoning: [decisions/](decisions/README.md).
 | `.claude-plugin/marketplace.json` | Makes the repository a Claude Code plugin marketplace |
 | `plugins/kitchen/.claude-plugin/plugin.json` | Plugin manifest; `version` pins installs |
 | `plugins/kitchen/skills/run/` | `/kitchen:run` — the chef's procedure |
+| `plugins/kitchen/skills/init/` | `/kitchen:init <package.md>` — imports a brain package through `kitchen-log init` |
 | `plugins/kitchen/skills/{status,answer,log,debrief}/` | Short commands; data comes from `kitchen-log` through `!` injection |
 | `plugins/kitchen/skills/gotchas/` | Known pitfalls: `SKILL.md` is the index, topic files hold tables |
 | `plugins/kitchen/agents/{cook,reviewer}.md` | Subagents |
@@ -35,12 +38,15 @@ Decision records with the reasoning: [decisions/](decisions/README.md).
 | `plugins/kitchen/scripts/hook.mjs` | Dispatcher: guard, event log, WATCH, git snapshots around subagents |
 | `plugins/kitchen/scripts/guard.mjs` | Rules: gates (human decides), corrections (redo it right), watch-only |
 | `plugins/kitchen/scripts/kitchen-log.mjs` | CLI behind `bin/kitchen-log`: runs, decisions, alerts, status, answers, roadmap, summaries |
-| `plugins/kitchen/scripts/roadmap.mjs` | Reads `docs/roadmap.md`, changes Status cells, finds the next stage |
+| `plugins/kitchen/scripts/roadmap.mjs` | Reads `docs/roadmap.md`, changes Status cells, finds the next stage, lists `## Stages` sections |
+| `plugins/kitchen/scripts/package.mjs` | Brain packages: parse, plan and roadmap checks, import that keeps the kitchen's statuses |
+| `plugins/kitchen/scripts/check-package.mjs` | Package check without a project, for the brain |
 | `plugins/kitchen/scripts/statusline.mjs` | Status line; copied into each project's `.kitchen/` (self-contained on purpose) |
 | `plugins/kitchen/templates/` | `progress.md`, `questions.md` the chef creates |
-| `templates/plan.md`, `templates/roadmap.md` | Brain's templates |
+| `templates/plan.md`, `templates/roadmap.md`, `templates/product.md`, `templates/package.md` | Brain's templates |
+| `templates/brain/` | Brain center: `guide.md` (rules every brain chat follows), `instructions.md` (for a product's Claude Project) |
 | `templates/project/` | Copied once into a project: settings with allowlist and status line, ignore snippets |
-| `test/` | `guard.test.mjs` (rules), `kitchen.test.mjs` (end-to-end in throwaway git repos) |
+| `test/` | `guard.test.mjs` (rules), `kitchen.test.mjs` (end-to-end in throwaway git repos), `package.test.mjs` (packages and plan checks) |
 | `decisions/` | Decision records about the system itself |
 | `claude-project/` | Instructions and context for the claude.ai project where the plugin is developed; recreate it on any account from here |
 
@@ -81,13 +87,16 @@ The work organization's Claude account has the GitHub connector disabled, so a C
 test -f ~/Downloads/<name>.patch && git switch main && git pull && git switch -c <branch> && git am ~/Downloads/<name>.patch && git push -u origin <branch> && gh pr create --fill
 ```
 
-## Where it stands (plugin 0.4.1)
+## Where it stands (plugin 0.5.0)
 
 Proven on kitchen-sandbox: stages 01 (L1), 02 and 03 (L2) went plan → kitchen → PR → merge; roadmap-driven next stage and hand-over to the brain work; permission prompts went from 9 per run to 0–1.
 
+New in 0.5.0, not yet proven in a run: the brain center (`templates/brain/`), roadmap stage sections, packages and `/kitchen:init` ([0007](decisions/0007-brain-center-and-packages.md)).
+
 Next, roughly in order:
 
-- **Brain center** (separate design): where plans are written, how a plan and its roadmap row get committed without patches. Options on the table: a Claude Project per product reading `docs/roadmap.md`; a `/kitchen:plan <stage>` skill in Claude Code; both.
+- **Brain guide test**: a new Claude Project «kitchen-sandbox» with only `templates/brain/instructions.md` plans stage 04; compare its package with the reference one; run stages 04–06.
+- `/kitchen:plan <stage>` in Claude Code as the alternative to a chat package; `/kitchen:survey` for private repositories.
 - First real project stage (Pawspital).
 - Version B of the kitchen: an external orchestrator with headless runs and GitHub events (own Node script, LangGraph, or Claude Agent SDK / Managed Agents) — after more runs show where version A falls short.
-- Open items in decision records: time limits per sub-step (the chef has no clock), visual checks for React Native.
+- Open items in decision records: time limits per sub-step (the chef has no clock), visual checks for React Native, `plan-check` at run start.

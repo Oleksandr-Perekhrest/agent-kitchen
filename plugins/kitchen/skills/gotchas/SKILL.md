@@ -10,6 +10,7 @@ Each topic file is a table: Symptom / Cause / Fix. Open a topic file only when t
 | Topic | File | Covers |
 |---|---|---|
 | Terminal and shell | [terminal.md](terminal.md) | zsh behavior, commands meant to be pasted, command chains |
+| TypeScript and tooling versions | [typescript.md](typescript.md) | tsconfig rules and peer ranges that break builds |
 | Kitchen behavior | [kitchen-behavior.md](kitchen-behavior.md) | How the kitchen agents misbehave and what was changed in response |
 
 New gotchas arrive through a PR to the agent-kitchen repository, approved by the author. Agents never edit these files in a project.

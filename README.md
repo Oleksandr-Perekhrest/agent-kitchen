@@ -36,13 +36,22 @@ Key principles:
 
 | Path | What | How projects use it |
 |---|---|---|
+| `.claude-plugin/marketplace.json` | Makes this repository a Claude Code plugin marketplace | `extraKnownMarketplaces` in project settings |
+| `plugins/kitchen/` | The kitchen plugin: chef skill, cook and reviewer agents, guard hooks, run log, debrief, gotchas | Installed, updated via git |
+| `templates/plan.md` | The contract between the brain and the kitchen | Copied per stage or ticket |
+| `templates/project/` | Starter files for a new project: settings with allowlist, gitignore lines | Copied once |
 | `playbook/` | Process, git, CI, conventions — for the human and the brain | Read |
-| `gotchas/` | Known pitfalls by topic, with an index | Read by agents on demand |
-| `plugins/kitchen/` | Claude Code plugin: agents, hooks, skills | Installed, updated via git |
-| `templates/project/` | Starter files for a new project (CLAUDE.md skeleton, docs skeleton, CI, lint config) | Copied once |
 | `decisions/` | Decision records about this system itself | — |
 
 Shared, evolving parts (agents, rules, gotchas) are **connected** as a plugin so every project gets improvements. Project starter files are **copied** once because each project diverges.
+
+## Quick start in a project
+
+1. Copy `templates/project/.claude/settings.json` and append `templates/project/gitignore.snippet` to `.gitignore`.
+2. Start Claude Code at the repository root, trust the folder, check `/plugin` shows `kitchen@agent-kitchen`.
+3. Put a plan at `docs/stages/<stage>/plan.md` and run `/kitchen:run docs/stages/<stage>/plan.md`.
+4. Answer questions in `docs/stages/<stage>/questions.md`, run `/kitchen:run` again to continue.
+5. After a run: `/kitchen:debrief` to see what happened and what to tune.
 
 ## License
 

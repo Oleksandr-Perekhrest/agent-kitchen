@@ -1,0 +1,14 @@
+{
+  "name": "agent-kitchen",
+  "description": "Personal AI dev workflow: brain plans, kitchen builds, human reviews at gates",
+  "owner": {
+    "name": "Oleksandr Perekhrest"
+  },
+  "plugins": [
+    {
+      "name": "kitchen",
+      "source": "./plugins/kitchen",
+      "description": "Chef, cook and reviewer agents, guard hooks, run log and debrief"
+    }
+  ]
+}

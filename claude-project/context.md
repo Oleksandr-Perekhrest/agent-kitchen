@@ -1,15 +1,15 @@
 # agent-kitchen: контекст проекту
 
-Стан на 2026-12-09, плагін 0.4.1. Джерело правди — репозиторії; цей документ лише вказує, з чого почати. Копія лежить у знаннях Claude Project як `agent-kitchen-context.md`.
+Стан на 2026-12-09, плагін 0.5.0. Джерело правди — репозиторії; цей документ лише вказує, з чого почати. Копія лежить у знаннях Claude Project як `agent-kitchen-context.md`.
 
 ## Що це
 
-agent-kitchen — система автономної розробки на Claude Code. Мозковий центр (людина + Claude) пише роадмап і план етапу (`plan.md`); кухня (плагін `kitchen`: шеф, кухар, рецензент, хуки, журнал) виконує план без копіпасту між чатами; людина вирішує лише на воротах (`questions.md`) і зливає PR.
+agent-kitchen — система автономної розробки на Claude Code. Мозковий центр (людина + Claude у Claude Project продукту за правилами `templates/brain/guide.md`) пише `product.md`, роадмап і план етапу (`plan.md`) і віддає їх пакетом, який імпортує `/kitchen:init`; кухня (плагін `kitchen`: шеф, кухар, рецензент, хуки, журнал) виконує план без копіпасту між чатами; людина вирішує лише на воротах (`questions.md`) і зливає PR.
 
 ## Репозиторії (публічні)
 
 - https://github.com/Oleksandr-Perekhrest/agent-kitchen — плагін, шаблони (`templates/plan.md`, `templates/roadmap.md`, `templates/project/`), тести (`npm test`), рішення (`decisions/`), `DEVELOPMENT.md`, налаштування Claude Project (`claude-project/`).
-- https://github.com/Oleksandr-Perekhrest/kitchen-sandbox — тестовий проект: етапи 01-plural-uk (L1), 02-duration і 03-days (L2) пройдено повністю; роадмап вичерпано.
+- https://github.com/Oleksandr-Perekhrest/kitchen-sandbox — тестовий проект: етапи 01-plural-uk (L1), 02-duration і 03-days (L2) пройдено повністю; заплановано 04-relative-time, 05-parse-duration, 06-money (еталонний пакет із цього чату, [0007](../decisions/0007-brain-center-and-packages.md)).
 
 ## З чого почати новий чат
 
@@ -27,6 +27,8 @@ agent-kitchen — система автономної розробки на Clau
 
 ## Далі
 
-1. **Мозковий центр** (окремий чат): де і як пишуться роадмап і плани, як план і рядок роадмапу потрапляють у репозиторій без патчів. Варіанти: Claude Project на продукт, що читає `docs/roadmap.md`; скіл `/kitchen:plan <stage>` у Claude Code; обидва.
-2. Перший справжній етап Pawspital.
-3. Версія Б кухні (зовнішній оркестратор) — коли прогони покажуть межі версії А.
+1. **Перевірка guide** (крос-рев'ю): новий Claude Project «kitchen-sandbox» лише з `templates/brain/instructions.md` планує етап 04; його пакет порівнюємо з еталонним у чаті розробки; потім прогін 04–06.
+2. `/kitchen:plan <stage>` (план у Claude Code без пакета) і `/kitchen:survey` (опис коду для приватних репо) — за результатами перевірки.
+3. Перенести плейбук пет-проектів у `playbook/`.
+4. Перший справжній етап Pawspital.
+5. Версія Б кухні (зовнішній оркестратор) — коли прогони покажуть межі версії А.

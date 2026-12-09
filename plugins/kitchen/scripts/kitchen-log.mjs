@@ -219,7 +219,8 @@ switch (command) {
         break;
     }
     case "log": {
-        const ids = pickRuns(positional[0] === "last" ? undefined : positional[0], { stage: stageNameOrUndefined(positional[0]) });
+        const target = typeof flags.stage === "string" ? flags.stage : positional[0];
+        const ids = pickRuns(target === "last" ? undefined : target, { stage: stageNameOrUndefined(target) });
         if (ids.length === 0) fail("no runs found");
         process.stdout.write(flags.full ? summarize(ids) : brief(ids));
         break;

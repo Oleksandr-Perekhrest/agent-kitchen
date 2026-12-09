@@ -33,6 +33,8 @@ Read before starting:
 
 ## Steps
 
+If this plan changes existing behavior, name in the step every existing test whose expectation changes and allow changing exactly those. Any other failing test is a real problem the kitchen must stop on.
+
 Steps are coarse. The chef breaks each step into sub-steps (one sub-step = one commit = one fresh cook context) and writes the breakdown to `progress.md` before work starts. Tests are always a separate step after functionality and review.
 
 ### 1. <name>

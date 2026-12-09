@@ -1,0 +1,9 @@
+{
+  "name": "agent-kitchen",
+  "private": true,
+  "type": "module",
+  "description": "Development scripts for the agent-kitchen plugin; the plugin itself has no dependencies",
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\""
+  }
+}

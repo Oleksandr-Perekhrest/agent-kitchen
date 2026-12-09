@@ -7,7 +7,7 @@ Files copied once into a new project. Each project then adapts them; improvement
 | `.claude/settings.json` | `.claude/settings.json` | Declares the `agent-kitchen` marketplace, enables the `kitchen` plugin, sets `acceptEdits` and the command allowlist for unattended runs |
 | `gitignore.snippet` | append to `.gitignore` | Keeps the run log, agent memory and local settings out of git |
 | `docs/roadmap.md` from `templates/roadmap.md` | `docs/roadmap.md` | Stages in order with their status; lets `/kitchen:run` pick the next stage and hand over to the brain when there is none |
-| `prettierignore.snippet` | append to `.prettierignore` | Keeps kitchen-managed stage files out of `format:check`: they are edited between runs and a trailing blank line must not fail the checks |
+| `prettierignore.snippet` | append to `.prettierignore` | Keeps kitchen-managed files (stage progress and questions, the roadmap whose status cells `kitchen-log` rewrites) out of `format:check` |
 
 ## Scripts the kitchen expects
 

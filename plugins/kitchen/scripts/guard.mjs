@@ -82,6 +82,21 @@ const CORRECTION_RULES = [
         fix: "The session already runs in the project root. Drop the `cd` (and any absolute project path) and run the command as is; read files with the Read tool.",
     },
     {
+        id: "test-runner-direct",
+        test: (command) => segments(command).some((s) => /^pnpm\s+vitest\b/.test(s)),
+        fix: "Run tests through the project's script: `pnpm test` for the suite, `pnpm test <path>` for one file. `pnpm vitest …` is not in the allowlist and stops the run for a permission prompt.",
+    },
+    {
+        id: "node-eval",
+        test: (command) => segments(command).some((s) => /^node\s+(?:-\S+\s+)*(-e|-p|--eval|--print|--input-type)(?=[\s=]|$)/.test(s)),
+        fix: "Do not probe code with `node -e`: it is not in the allowlist, and it tests a copy instead of the commit. Check behavior through the project's tests (`pnpm test <path>`) or the plan's Checks command; if a case is not covered yet, name it for the test step.",
+    },
+    {
+        id: "grep-ansi-c",
+        test: (command) => segments(command).some((s) => /^grep\b/.test(s) && /\$'/.test(s)),
+        fix: "Claude Code cannot check `$'…'` quoting, so it always asks for permission. Search with the Grep tool instead; it takes a regex such as `\\x{00A0}` for invisible characters.",
+    },
+    {
         id: "exit-echo",
         test: (command) => /\becho\b[^;&|]*\$\?/.test(command),
         fix: "The Bash tool already reports the exit code. Run the command without `; echo $?` or similar.",

@@ -87,15 +87,16 @@ The work organization's Claude account has the GitHub connector disabled, so a C
 test -f ~/Downloads/<name>.patch && git switch main && git pull && git switch -c <branch> && git am ~/Downloads/<name>.patch && git push -u origin <branch> && gh pr create --fill
 ```
 
-## Where it stands (plugin 0.5.1)
+## Where it stands (plugin 0.6.0)
 
-Proven on kitchen-sandbox: stages 01 (L1), 02 and 03 (L2) went plan → kitchen → PR → merge; roadmap-driven next stage and hand-over to the brain work; permission prompts went from 9 per run to 0–1.
+Proven on kitchen-sandbox: stages 01 (L1), 02 and 03 (L2) went plan → kitchen → PR → merge; roadmap-driven next stage and hand-over to the brain work. Stages 04 and 05 (L2) went the whole new way: brain package from a fresh Claude Project → `/kitchen:init` → kitchen → PR → merge, every sub-step accepted on the first review ([0008](decisions/0008-after-merge-and-ad-hoc-checks.md)).
 
-New in 0.5.0, not yet proven in a run: the brain center (`templates/brain/`), roadmap stage sections, packages and `/kitchen:init` ([0007](decisions/0007-brain-center-and-packages.md)).
+New in 0.6.0, not yet proven in a run: `Approve` in the merge picker (`kitchen-log approve` puts the merge record into the PR, `main` stays clean), corrections for ad-hoc checks (`pnpm vitest`, `node -e`, `grep $'…'`), plan warnings for invisible characters.
 
 Next, roughly in order:
 
-- **Brain guide test**: a new Claude Project «kitchen-sandbox» with only `templates/brain/instructions.md` plans stage 04; compare its package with the reference one; run stages 04–06.
+- Stage 06-money in kitchen-sandbox, the first run at L3, on 0.6.0.
+- Status line colors (proposal F1 from the 04–05 findings), after checking that Claude Code renders ANSI in the status line.
 - `/kitchen:plan <stage>` in Claude Code as the alternative to a chat package; `/kitchen:survey` for private repositories.
 - First real project stage (Pawspital).
 - Version B of the kitchen: an external orchestrator with headless runs and GitHub events (own Node script, LangGraph, or Claude Agent SDK / Managed Agents) — after more runs show where version A falls short.

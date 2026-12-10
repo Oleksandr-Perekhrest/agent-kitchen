@@ -73,7 +73,17 @@ const cases = [
   ["kitchen:reviewer","Bash",{command:"pnpm typecheck; echo \"exit $?\""},"feat/x",true,"exit-echo"],
   ["chef","AskUserQuestion",{questions:[]},"feat/x",true,"ask-in-questions-md"],
   ["chef","Bash",{command:"echo '## note' | tee -a notes.md"},"feat/x",true,"bash-file-write"],
+  // from kitchen-sandbox stages 04 and 05 (0.5.1): each one stopped the run for a permission prompt
+  ["kitchen:cook","Bash",{command:"pnpm format:file src/relative.test.ts && pnpm vitest run src/relative.test.ts 2>&1 | tail -30"},"feat/x",true,"test-runner-direct"],
+  ["kitchen:cook","Bash",{command:"pnpm exec vitest --version; node -e \"console.log(new Intl.NumberFormat('uk-UA').format(1234))\""},"feat/x",true,"node-eval"],
+  ["kitchen:reviewer","Bash",{command:"node --input-type=module -e \"import { parseDuration } from './dist/index.js'; console.log(parseDuration('1 год'))\""},"feat/x",true,"node-eval"],
+  ["kitchen:reviewer","Bash",{command:"node -p 1+1"},"feat/x",true,"node-eval"],
+  ["kitchen:cook","Bash",{command:"grep -c $'\\xc2\\xa0' src/parse.test.ts"},"feat/x",true,"grep-ansi-c"],
   // must stay allowed
+  ["kitchen:cook","Bash",{command:"pnpm test src/parse.test.ts"},"feat/x",false,null],
+  ["kitchen:cook","Bash",{command:"pnpm exec vitest run src/parse.test.ts"},"feat/x",false,null],
+  ["kitchen:cook","Bash",{command:"node scripts/check.mjs -e x"},"feat/x",false,null],
+  ["kitchen:reviewer","Bash",{command:"grep -n 'node -e' src/a.ts"},"feat/x",false,null],
   ["chef","Bash",{command:"pnpm build >/dev/null 2>&1 && git status --short"},"feat/x",false,null],
   ["kitchen:cook","Bash",{command:"pnpm test 2>&1 | tail -20"},"feat/x",false,null],
   ["chef","Bash",{command:"git commit -m \"feat: a > b\""},"feat/x",false,null],

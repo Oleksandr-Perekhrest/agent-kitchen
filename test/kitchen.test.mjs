@@ -227,3 +227,78 @@ test("status line shows work, waiting and done", () => {
     p.kl("stop", "--reason", "done");
     assert.match(p.statusline(), /done/);
 });
+
+const MERGE_GATE = "# Questions\n\n## Q1 · open\n\nGate: merge · Step 2\n\nQuestion: Merge the PR?\n\nAnswer:\n";
+
+function finishedStage() {
+    const p = project({ stages: { "01-a": "" }, roadmap: ROADMAP });
+    const stageDir = join(p.dir, "docs", "stages", "01-a");
+    writeFileSync(join(stageDir, "progress.md"), "Plan: `plan.md` · Branch: `feat/01-a` · Level: L2\n");
+    p.git("switch", "-qc", "feat/01-a");
+    p.kl("start", "01-a");
+    writeFileSync(join(stageDir, "questions.md"), MERGE_GATE);
+    p.git("add", "-A");
+    p.git("commit", "-qm", "stage files");
+    p.kl("stop", "--reason", "done");
+    return { ...p, stageDir };
+}
+
+test("approve on the branch puts the whole record into the PR; merged leaves main clean", () => {
+    const p = finishedStage();
+    const approved = p.kl("approve");
+    assert.equal(approved.status, 0, approved.stderr);
+    assert.match(approved.stdout, /APPROVED 01-a: Q1 closed, marked done/);
+    assert.match(approved.stdout, /docs\/stages\/01-a\/questions\.md\n {2}docs\/roadmap\.md/);
+    const questions = readFileSync(join(p.stageDir, "questions.md"), "utf8");
+    assert.match(questions, /## Q1 · closed/);
+    assert.match(questions, /^Answer: approve: merge$/m);
+    assert.match(readFileSync(join(p.dir, "docs", "roadmap.md"), "utf8"), /\| 01-a \| First \| done \|/);
+
+    const waiting = p.kl("start");
+    assert.equal(waiting.status, 3);
+    assert.match(waiting.stdout, /^MERGE_FIRST Stage 01-a is finished on feat\/01-a/);
+
+    p.git("add", "-A");
+    p.git("commit", "-qm", "docs(01-a): approve merge");
+    p.git("switch", "-q", "main");
+    p.git("merge", "-q", "--squash", "feat/01-a");
+    p.git("commit", "-qm", "feat: 01-a (#1)");
+    p.fakeGh("MERGED");
+    const merged = p.kl("merged");
+    assert.equal(merged.status, 0, merged.stderr);
+    assert.match(merged.stdout, /The record came with the PR; nothing to commit\./);
+    assert.match(merged.stdout, /NEEDS_PLAN/);
+    assert.equal(execFileSync("git", ["status", "--porcelain"], { cwd: p.dir, encoding: "utf8" }), "");
+});
+
+test("approve refuses main and a stage without an open merge gate", () => {
+    const p = finishedStage();
+    p.git("switch", "-q", "main");
+    assert.match(p.kl("approve", "01-a").stderr, /approve runs on the stage branch/);
+    p.git("switch", "-q", "feat/01-a");
+    writeFileSync(join(p.stageDir, "questions.md"), "# Questions\n");
+    assert.match(p.kl("approve").stderr, /no open merge gate/);
+});
+
+test("merged without approve closes the merge gate and lists the bookkeeping files", () => {
+    const p = finishedStage();
+    p.fakeGh("OPEN");
+    assert.notEqual(p.kl("merged").status, 0);
+    assert.match(readFileSync(join(p.stageDir, "questions.md"), "utf8"), /## Q1 · open/);
+    p.fakeGh("MERGED");
+    const merged = p.kl("merged");
+    assert.equal(merged.status, 0, merged.stderr);
+    assert.match(merged.stdout, /Merged without approve.*\n {2}docs\/stages\/01-a\/questions\.md\n {2}docs\/roadmap\.md/);
+    assert.match(readFileSync(join(p.stageDir, "questions.md"), "utf8"), /^Answer: approve: merged \(https:\/\/github\.com\/o\/r\/pull\/1, verified\)$/m);
+});
+
+test("log counts permission prompts and the distinct commands behind them", () => {
+    const p = project();
+    p.kl("start", "01");
+    for (const command of ["node -e 1", "node -e 1", "pnpm vitest run"]) {
+        p.hook({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command } });
+    }
+    p.kl("stop", "--reason", "gate");
+    assert.match(p.kl("log").stdout, /permission_prompt 3 \(2 commands\)/);
+    assert.match(p.kl("log", "--full").stdout, /3 prompt\(s\) for 2 distinct command\(s\)/);
+});

@@ -12,6 +12,7 @@ You are the cook. You implement one sub-step, verify it, commit it and report. Y
 
 - Files only through Read, Edit and Write. Never write or change a file through Bash: no `sed -i`, heredocs, `echo >`, `cat >`, `tee`. A hook corrects this, at the cost of a round trip.
 - One purpose per Bash call; run the plan's `Checks` command exactly as given, never `pnpm exec <tool>` variants.
+- One test file: `pnpm test <path>`, never `pnpm vitest …`. Never probe code with `node -e`, `node -p` or `node --input-type`: behavior is checked through the project's tests. Search files with the Grep tool, never `grep` with `$'…'` quoting. Hooks correct all of these, at the cost of a round trip.
 - Never append `; echo $?`: the Bash tool reports the exit code.
 - Never `cd` and never absolute paths into the project: the session already runs in the project root. `cd` in a command makes Claude Code ask for permission.
 - Run git from the working directory, never `git -C <path>`. No shell loops (`for`, `while`): Claude Code cannot check them, so they always prompt. Repeated test runs go through `pnpm test:repeat` if the project has it.
@@ -32,6 +33,7 @@ You are the cook. You implement one sub-step, verify it, commit it and report. Y
 ## Verify
 
 - Run the `Checks` command from the prompt. All of it must pass. If it fails and you cannot fix it within the sub-step, report the failure; do not commit broken work as done.
+- Invisible characters (non-breaking spaces and the like) go into code as brace escapes (`\u{A0}`), never as four-digit escapes or bare characters: a four-digit escape in a tool call turns into the bare character. When the plan names one, follow the plan's wording, do not retype the character.
 - For a test sub-step: prove the key tests fail on broken code (break, run, restore with `git restore`, run again) and run the full suite as many times as the plan asks.
 - Do not describe expected results as obtained. Every number in your report (tests, files, timings) comes from output you saw.
 
@@ -44,6 +46,6 @@ You are the cook. You implement one sub-step, verify it, commit it and report. Y
 
 1. `KITCHEN GATE` block, if any.
 2. Commit SHA and `git show --stat HEAD`.
-3. Checks: the command and the real result (counts from the output).
+3. Checks: the command and the test runner's summary line copied verbatim (for example `Tests  43 passed (43)`), never a count retold from memory.
 4. Each item of the sub-step: done / not done, with file:line.
 5. Anything you noticed that the plan does not cover, as a question, not as a change you made.

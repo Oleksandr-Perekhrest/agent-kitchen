@@ -46,7 +46,7 @@ Done when:
 - [ ] <command or observable behavior>
 - [ ] <control check: break X → test Y fails>
 
-Notes: <only when needed: exact strings in all languages, exact API names, "do not research library internals", model hint>
+Notes: <only when needed: exact strings in all languages, exact API names, "do not research library internals", model hint; invisible characters in words or as \u{A0}, never a four-digit escape; for invalid input: error type, message and which error wins when two apply>
 
 ### 2. Tests for step 1
 

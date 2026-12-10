@@ -134,6 +134,19 @@ test("checkPlan warns when no step is about tests", () => {
     assert.match(warnings[0], /tests are a separate step/);
 });
 
+// Built from character codes: a four-digit escape typed into this file would be decoded on the way in.
+test("checkPlan warns about invisible characters and four-digit escapes, not brace escapes", () => {
+    const backslash = String.fromCharCode(92);
+    const nbsp = String.fromCharCode(0xa0);
+    const plan = PLAN.replace("## Goal\n", `## Goal\n\nGroups split by "1${nbsp}234"; write ${backslash}u202F in tests; ${backslash}u{A0} is fine.\n`);
+    assert.notEqual(plan, PLAN);
+    const { errors, warnings } = checkPlan(plan);
+    assert.deepEqual(errors, []);
+    assert.equal(warnings.length, 2);
+    assert.match(warnings[0], /invisible character U\+00A0; .*\\u\{A0\}/);
+    assert.match(warnings[1], /four-digit escape .*u202F .*brace escape \\u\{202F\}/);
+});
+
 test("checkRoadmap: open stages need a section, ready stages need a plan", () => {
     assert.deepEqual(checkRoadmap(ROADMAP("ready"), new Set(["04-relative"])).errors, []);
     assert.match(checkRoadmap(ROADMAP("ready")).errors[0], /ready but has no plan/);
@@ -161,8 +174,9 @@ function projectWith(files) {
 test("prepareImport keeps the kitchen's statuses and marks planned stages ready", () => {
     const dir = projectWith({ "docs/roadmap.md": ROADMAP().replace("| 03-days | Days | done |", "| 03-days | Days | in progress |") });
     const fresh = ROADMAP().replace("| 03-days | Days | done |", "| 03-days | Days | planned |");
-    const { writes, errors } = prepareImport(dir, pkg({ "docs/roadmap.md": fresh, "docs/stages/04-relative/plan.md": PLAN }));
+    const { writes, errors, kept } = prepareImport(dir, pkg({ "docs/roadmap.md": fresh, "docs/stages/04-relative/plan.md": PLAN }));
     assert.deepEqual(errors, []);
+    assert.deepEqual(kept, [{ stage: "03-days", status: "in progress", from: "planned" }]);
     const roadmap = writes.find((w) => w.path === "docs/roadmap.md").content;
     assert.match(roadmap, /\| 03-days \| Days \| in progress \|/);
     assert.match(roadmap, /\| 04-relative \| Relative time \| ready \|/);

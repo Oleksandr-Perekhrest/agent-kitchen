@@ -27,6 +27,7 @@ import { CLOSED, nextOpen, readRoadmap, setStatus } from "./roadmap.mjs";
 import {
     closeActive,
     ensureDirs,
+    git,
     log,
     paths,
     pluginVersion,
@@ -178,6 +179,25 @@ switch (command) {
         process.stdout.write(`${decideNext().text}\n`);
         break;
     }
+    case "approve": {
+        const planAbs = resolvePlan(positional[0]);
+        const stageDir = dirname(planAbs);
+        const stage = basename(stageDir);
+        const current = git(["rev-parse", "--abbrev-ref", "HEAD"], project);
+        if (!current || ["main", "master"].includes(current)) {
+            fail(`approve runs on the stage branch, before the merge; the current branch is ${current ?? "unknown"}`);
+        }
+        const gate = closeMergeGate(stageDir, "approve: merge");
+        if (!gate) fail(`no open merge gate in ${relative(project, join(stageDir, "questions.md"))}`);
+        const changed = [relative(project, join(stageDir, "questions.md"))];
+        if (markStageDone(stage)) changed.push("docs/roadmap.md");
+        process.stdout.write(
+            `APPROVED ${stage}: ${gate} closed${changed.includes("docs/roadmap.md") ? ", marked done in docs/roadmap.md" : ""}.\n` +
+                `Commit on ${current} as docs(${stage}): approve merge, file by file:\n${changed.map((f) => `  ${f}`).join("\n")}\n` +
+                "Then push the branch. The human merges the PR; after that: git switch main, git pull, kitchen-log merged.\n",
+        );
+        break;
+    }
     case "merged": {
         const planAbs = resolvePlan(positional[0]);
         const stageDir = dirname(planAbs);
@@ -192,12 +212,15 @@ switch (command) {
         }
         if (!state) fail(`could not read the PR state for ${branch ?? stage} with gh; merge it, then run this again`);
         if (state.state !== "MERGED") fail(`PR ${state.url} is ${state.state}, not merged yet`);
-        const roadmap = readRoadmap(project);
-        if (roadmap) setStatus(roadmap, stage, "done");
-        const after = readRoadmap(project);
-        const next = after ? nextOpen(after) : null;
-        if (after && next && next.status !== "in progress") setStatus(after, next.stage, existsSync(join(project, STAGES_DIR, next.stage, "plan.md")) ? "next" : "planned");
-        process.stdout.write(`Stage ${stage} merged (${state.url}) and marked done.\n${decideNext().text}\n`);
+        // Approved on the branch: the PR already carried the record, main stays clean.
+        // Merged without approve: write the record now; it rides with the next stage's first commit.
+        const changed = [];
+        if (closeMergeGate(stageDir, `approve: merged (${state.url}, verified)`)) changed.push(relative(project, join(stageDir, "questions.md")));
+        if (markStageDone(stage)) changed.push("docs/roadmap.md");
+        const record = changed.length
+            ? `Merged without approve on the branch, so the record is written now and stays uncommitted on main until the next stage branch commits it as kitchen bookkeeping:\n${changed.map((f) => `  ${f}`).join("\n")}`
+            : "The record came with the PR; nothing to commit.";
+        process.stdout.write(`Stage ${stage} merged (${state.url}) and marked done. ${record}\n${decideNext().text}\n`);
         break;
     }
     case "stages": {
@@ -227,7 +250,7 @@ switch (command) {
         if (!arg) fail("init needs the path to a package file, e.g. kitchen-log init '~/Downloads/package.md'");
         const file = resolve(arg.replace(/^~(?=\/|$)/, homedir()));
         if (!existsSync(file)) fail(`package not found: ${arg}`);
-        const { writes, errors, warnings } = prepareImport(project, readFileSync(file, "utf8"));
+        const { writes, errors, warnings, kept } = prepareImport(project, readFileSync(file, "utf8"));
         for (const w of warnings) process.stdout.write(`warn  ${w}\n`);
         if (errors.length) {
             for (const e of errors) process.stdout.write(`error ${e}\n`);
@@ -240,8 +263,9 @@ switch (command) {
             writeFileSync(target, w.content);
             process.stdout.write(`wrote ${w.path}\n`);
         }
+        for (const k of kept) process.stdout.write(`kept  ${k.stage}: ${k.status} (the project's status wins over the package's ${k.from || "empty"})\n`);
         const planned = writes.map((w) => stageOfPlan(w.path)).filter(Boolean);
-        process.stdout.write(`PACKAGE_IMPORTED ${writes.length} file(s)${planned.length ? `, plans: ${planned.join(", ")}` : ""}. Nothing is committed: the files ride with the first commit on the stage branch.\n`);
+        process.stdout.write(`PACKAGE_IMPORTED ${writes.length} file(s)${planned.length ? `, plans: ${planned.join(", ")}` : ""}. Nothing is committed: /kitchen:run commits these files on their own as docs(<stage>): plan from the brain, right after creating the stage branch.\n`);
         process.stdout.write(`${decideNext().text}\n`);
         break;
     }
@@ -262,7 +286,7 @@ switch (command) {
         break;
     }
     default:
-        fail("commands: start, status, stages, answer, log, init, plan-check, next, merged, decision, alerts, stop, list, summary");
+        fail("commands: start, status, stages, answer, log, init, plan-check, next, approve, merged, decision, alerts, stop, list, summary");
 }
 
 function stageDirs() {
@@ -388,6 +412,11 @@ function stageStatus(stageDir, active) {
     return `${lines.join("\n")}\n`;
 }
 
+// Permission prompts repeat for the same command; reports count both.
+function uniqueCommands(entries) {
+    return new Set(entries.map((e) => `${e.tool} ${e.summary}`)).size;
+}
+
 function brief(ids) {
     const lines = [];
     for (const id of ids) {
@@ -401,7 +430,7 @@ function brief(ids) {
         const corrections = entries.filter((e) => e.event === "corrected");
         const blocked = entries.filter((e) => e.event === "blocked");
         lines.push(
-            `  WATCH: ${watch.size ? [...watch].map(([k, v]) => `${k} ${v.length}`).join(", ") : "nothing"}`,
+            `  WATCH: ${watch.size ? [...watch].map(([k, v]) => `${k} ${v.length}${k === "permission_prompt" ? ` (${uniqueCommands(v)} command${uniqueCommands(v) === 1 ? "" : "s"})` : ""}`).join(", ") : "nothing"}`,
             `  Corrections: ${corrections.length ? [...groupBy(corrections, (e) => e.rule)].map(([k, v]) => `${k} ${v.length}`).join(", ") : "none"}`,
             `  Gates hit: ${blocked.length ? [...groupBy(blocked, (e) => e.rule)].map(([k, v]) => `${k} ${v.length}`).join(", ") : "none"}`,
         );
@@ -434,7 +463,33 @@ function stageDone(stage) {
     return lastRunOfStage(stage)?.reason === "done";
 }
 
+// Closes the stage's open merge gate. An empty Answer gets `answer`; an existing one is kept.
+// Returns the question id, or null when there is no open merge gate.
+function closeMergeGate(stageDir, answer) {
+    const file = join(stageDir, "questions.md");
+    if (!existsSync(file)) return null;
+    const blocks = readFileSync(file, "utf8").split(/(?=^## Q\d+ · )/m);
+    const index = blocks.findIndex((b) => /^## Q\d+ · open/.test(b) && /^Gate:\s*merge\b/im.test(b));
+    if (index === -1) return null;
+    blocks[index] = blocks[index].replace(/^(## Q\d+ · )open/, "$1closed").replace(/^Answer:[ \t]*$/m, `Answer: ${answer}`);
+    writeFileSync(file, `${blocks.join("").replace(/\s*$/, "")}\n`);
+    return blocks[index].match(/^## (Q\d+)/)[1];
+}
+
+// Marks the stage done and the next open stage next (plan exists) or planned. Returns true if the roadmap changed.
+function markStageDone(stage) {
+    const roadmap = readRoadmap(project);
+    const row = roadmap?.stages.find((s) => s.stage === stage);
+    if (!row || row.status === "done") return false;
+    setStatus(roadmap, stage, "done");
+    const after = readRoadmap(project);
+    const next = nextOpen(after);
+    if (next && next.status !== "in progress") setStatus(after, next.stage, existsSync(join(project, STAGES_DIR, next.stage, "plan.md")) ? "next" : "planned");
+    return true;
+}
+
 // What /kitchen:run without arguments takes:
+//   mergeFirst — the last stage is finished and the session is still on its branch: merge first
 //   continue  — the last stage is not finished
 //   start     — the last stage is done and the next one has a plan (ask the human first)
 //   needsPlan — the next stage is only in the roadmap, without a plan: the brain's turn
@@ -444,6 +499,17 @@ function decideNext() {
     const lastStage = remembered ? basename(dirname(remembered)) : null;
     if (lastStage && existsSync(join(project, remembered)) && !stageDone(lastStage)) {
         return { kind: "continue", stage: lastStage, text: `CONTINUE ${lastStage}` };
+    }
+    if (lastStage && existsSync(join(project, remembered))) {
+        const branch = parseProgress(dirname(join(project, remembered))).branch;
+        const current = git(["rev-parse", "--abbrev-ref", "HEAD"], project);
+        if (branch && current === branch && !["main", "master"].includes(current)) {
+            return {
+                kind: "mergeFirst",
+                stage: lastStage,
+                text: `MERGE_FIRST Stage ${lastStage} is finished on ${branch} and waits for its merge; this session is still on that branch. The human merges the PR; then git switch main, git pull and kitchen-log merged.`,
+            };
+        }
     }
     const roadmap = readRoadmap(project);
     const brain = roadmap?.brain ? ` Brain center: ${roadmap.brain}` : "";
@@ -579,6 +645,7 @@ function summarize(ids) {
                 const group = byType.get(type);
                 lines.push(`### ${type} (${group.length})`, "");
                 if (type === "permission_prompt") {
+                    lines.push(`${group.length} prompt(s) for ${uniqueCommands(group)} distinct command(s):`, "");
                     const unique = new Map();
                     for (const e of group) unique.set(`${e.tool} ${e.summary}`, e);
                     lines.push("| Agent | Tool | Command or path | Candidate allow rule |", "|---|---|---|---|");

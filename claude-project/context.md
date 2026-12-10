@@ -1,6 +1,6 @@
 # agent-kitchen: контекст проекту
 
-Стан на 2026-12-09, плагін 0.5.1. Джерело правди — репозиторії; цей документ лише вказує, з чого почати. Копія лежить у знаннях Claude Project як `agent-kitchen-context.md`.
+Стан на 2026-12-10, плагін 0.6.0. Джерело правди — репозиторії; цей документ лише вказує, з чого почати. Копія лежить у знаннях Claude Project як `agent-kitchen-context.md`.
 
 ## Що це
 
@@ -9,7 +9,7 @@ agent-kitchen — система автономної розробки на Clau
 ## Репозиторії (публічні)
 
 - https://github.com/Oleksandr-Perekhrest/agent-kitchen — плагін, шаблони (`templates/plan.md`, `templates/roadmap.md`, `templates/project/`), тести (`npm test`), рішення (`decisions/`), `DEVELOPMENT.md`, налаштування Claude Project (`claude-project/`).
-- https://github.com/Oleksandr-Perekhrest/kitchen-sandbox — тестовий проект: етапи 01-plural-uk (L1), 02-duration і 03-days (L2) пройдено повністю; заплановано 04-relative-time, 05-parse-duration, 06-money (еталонний пакет із цього чату, [0007](../decisions/0007-brain-center-and-packages.md)).
+- https://github.com/Oleksandr-Perekhrest/kitchen-sandbox — тестовий проект: етапи 01-plural-uk (L1), 02-duration і 03-days (L2) пройдено повністю; 04-relative-time і 05-parse-duration (L2) пройшли за новою схемою «пакет мозку → `/kitchen:init` → кухня» ([0008](../decisions/0008-after-merge-and-ad-hoc-checks.md)); далі 06-money, перший прогін на L3.
 
 ## З чого почати новий чат
 
@@ -27,8 +27,9 @@ agent-kitchen — система автономної розробки на Clau
 
 ## Далі
 
-1. **Перевірка guide** (крос-рев'ю): новий Claude Project «kitchen-sandbox» лише з `templates/brain/instructions.md` планує етап 04; його пакет порівнюємо з еталонним у чаті розробки; потім прогін 04–06.
-2. `/kitchen:plan <stage>` (план у Claude Code без пакета) і `/kitchen:survey` (опис коду для приватних репо) — за результатами перевірки.
-3. Перенести плейбук пет-проектів у `playbook/`.
-4. Перший справжній етап Pawspital.
-5. Версія Б кухні (зовнішній оркестратор) — коли прогони покажуть межі версії А.
+1. **Прогін 06-money на 0.6.0** (перший L3): перевірити `Approve` у вікні мержу (`main` після мержу чистий), відсутність запитів дозволу від ad-hoc перевірок.
+2. Кольори рядка стану (F1) — окремим патчем, після перевірки документації Claude Code.
+3. `/kitchen:plan <stage>` (план у Claude Code без пакета) і `/kitchen:survey` (опис коду для приватних репо).
+4. Перенести плейбук пет-проектів у `playbook/`.
+5. Перший справжній етап Pawspital.
+6. Версія Б кухні (зовнішній оркестратор) — коли прогони покажуть межі версії А.

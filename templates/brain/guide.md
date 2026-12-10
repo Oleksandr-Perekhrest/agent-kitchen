@@ -83,6 +83,8 @@ Questions in a stage section are a starting list for its Stage chat, not decisio
    - **Tests** — a separate step after each functional step and its review.
    - **Existing behavior** — if the stage changes existing behavior, name every existing test whose expectation changes, including tests that use an old boundary as an invalid value. If nothing changes, say "no existing test changes; any failure is a stop".
    - **Exact strings** — user-visible text, in every language the product has, written out in Notes.
+   - **Invisible characters** — name them in words with the code point ("U+00A0, non-breaking space") or as a brace escape `\u{A0}`, never as a four-digit escape or the bare character: agents pass text to tools as JSON, which turns a four-digit escape into the bare character, so the cook never sees it. `check-package` warns about both.
+   - **Invalid input** — every error case names the error type and its message, and the test checks both (`toThrow(RangeError)` alone passes with the wrong message). When one input can fail in two ways, the plan says which error wins and has a test for that case.
    - **Checks** — the project check command from `CLAUDE.md`, verbatim.
    - **Gates** — the level and any extra stops; stage 1 and anything touching auth, payments or data deletion gets L1.
    - **Out of scope** — and where each item moved (a later stage, `N.1`).
@@ -92,6 +94,8 @@ Questions in a stage section are a starting list for its Stage chat, not decisio
 ## After a stage
 
 When the human brings a finished stage (or the repository shows it `done`): read its `decision-draft.md`, especially "What went wrong".
+
+A stage whose PR is merged is finished even if `docs/roadmap.md` on `main` still says `in progress`: when the human merges without the kitchen's `Approve`, the status reaches `main` with the next stage's first commit. A `decision-draft.md` on `main` is the sign; ask the human if in doubt, never set the status yourself.
 
 - A lesson about the product → later stage sections or `product.md` (a Revise package).
 - A lesson about the kitchen itself (an agent habit, a missing hook, a plan rule) → propose a gotcha row or a decision for agent-kitchen; it is fixed there, not in the product.

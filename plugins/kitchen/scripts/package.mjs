@@ -87,6 +87,26 @@ function sections(text) {
 
 const REQUIRED = ["goal", "decisions", "context", "boundaries", "steps", "gates", "checks", "limits", "out of scope", "report"];
 
+// Agents pass text to tools as JSON, where a four-digit Unicode escape is decoded into the character itself.
+// A plan that names an invisible character that way reaches the cook as the bare character, or already holds it.
+// This source avoids such escapes on purpose: brace escapes and a backslash built from its code survive.
+const INVISIBLE = /[\u{A0}\u{2007}\u{2009}\u{200A}\u{200B}\u{200C}\u{200D}\u{202F}\u{2060}\u{FEFF}]/u;
+const FOUR_DIGIT_ESCAPE = new RegExp(`${String.fromCharCode(92, 92)}u(00a0|2007|2009|200a|200b|200c|200d|202f|2060|feff)`, "i");
+
+function invisibleWarnings(text) {
+    const warnings = [];
+    text.split("\n").forEach((line, i) => {
+        const char = line.match(INVISIBLE)?.[0];
+        if (char) {
+            const code = `U+${char.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`;
+            warnings.push(`line ${i + 1}: invisible character ${code}; name it in words or as a brace escape (\\u{${code.slice(2).replace(/^0+/, "")}}), the cook cannot see it`);
+        }
+        const escape = line.match(FOUR_DIGIT_ESCAPE)?.[0];
+        if (escape) warnings.push(`line ${i + 1}: four-digit escape ${escape} turns into the bare character in agent tool calls; write it as a brace escape \\u{${escape.slice(2).replace(/^0+/, "").toUpperCase()}} or in words`);
+    });
+    return warnings;
+}
+
 export function checkPlan(text) {
     const errors = [];
     const warnings = [];
@@ -112,6 +132,7 @@ export function checkPlan(text) {
     if (s.has("gates") && !/^Level:\s*L[0-3]\b/m.test(s.get("gates"))) errors.push('Gates: no "Level: L0".."L3" line');
     if (s.has("checks") && !/`[^`\n]+`/.test(s.get("checks"))) errors.push("Checks: no command in backticks");
     for (const p of new Set(placeholders(text))) errors.push(`template text left in place: ${p}`);
+    warnings.push(...invisibleWarnings(text));
     return { errors, warnings };
 }
 
@@ -171,7 +192,8 @@ function collect(prefix, result, errors, warnings) {
 export function prepareImport(project, text) {
     const { files, errors } = parsePackage(text);
     const warnings = [];
-    if (errors.length) return { writes: [], errors, warnings };
+    const kept = [];
+    if (errors.length) return { writes: [], errors, warnings, kept };
     const exists = (rel) => existsSync(join(project, rel));
     const disk = exists(ROADMAP) ? parseRoadmap(readFileSync(join(project, ROADMAP), "utf8")) : null;
     const startedOnDisk = (stage) => {
@@ -201,7 +223,11 @@ export function prepareImport(project, text) {
             for (const row of disk.stages) {
                 if (row.status !== "in progress" && row.status !== "done") continue;
                 if (!target.stages.some((s) => s.stage === row.stage)) errors.push(`docs/roadmap.md: stage ${row.stage} is ${row.status} in the project but missing from the package`);
-                else setCell(target, row.stage, row.status);
+                else {
+                    const from = target.stages.find((s) => s.stage === row.stage).status;
+                    if (from !== row.status) kept.push({ stage: row.stage, status: row.status, from });
+                    setCell(target, row.stage, row.status);
+                }
             }
         }
     } else if (disk) {
@@ -219,5 +245,5 @@ export function prepareImport(project, text) {
     } else if (packagePlans.size > 0) {
         warnings.push("no docs/roadmap.md in the project or the package: /kitchen:run will need the stage named");
     }
-    return { writes, errors, warnings };
+    return { writes, errors, warnings, kept };
 }

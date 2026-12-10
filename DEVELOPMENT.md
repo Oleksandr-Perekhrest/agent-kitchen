@@ -46,8 +46,10 @@ Decision records with the reasoning: [decisions/](decisions/README.md).
 | `templates/plan.md`, `templates/roadmap.md`, `templates/product.md`, `templates/package.md` | Brain's templates |
 | `templates/brain/` | Brain center: `guide.md` (rules every brain chat follows), `instructions.md` (for a product's Claude Project) |
 | `templates/project/` | Copied once into a project: settings with allowlist and status line, ignore snippets |
-| `test/` | `guard.test.mjs` (rules), `kitchen.test.mjs` (end-to-end in throwaway git repos), `package.test.mjs` (packages and plan checks) |
+| `test/` | `guard.test.mjs` (rules), `kitchen.test.mjs` (end-to-end in throwaway git repos), `package.test.mjs` (packages and plan checks), `docs.test.mjs` (changelog entry for the current version, analysis index) |
 | `decisions/` | Decision records about the system itself |
+| `CHANGELOG.md` | Every version by part of the system: brain center, chef, cook, reviewer, hooks, kitchen-log and reports, templates, repository |
+| `analysis/` | Findings from every chat that watches runs or checks them against the code, with an index and a summary of all runs |
 | `claude-project/` | Instructions and context for the claude.ai project where the plugin is developed; recreate it on any account from here |
 
 ## Development loop
@@ -57,14 +59,20 @@ Decision records with the reasoning: [decisions/](decisions/README.md).
 3. **Validate:** `claude plugin validate ./plugins/kitchen` and `claude plugin validate .` (the icon warning is expected).
 4. **Try it locally** without publishing: `claude --plugin-dir ./plugins/kitchen` in a test project, or add this checkout as a marketplace (`claude plugin marketplace add ./`).
 5. **Real run:** [kitchen-sandbox](https://github.com/Oleksandr-Perekhrest/kitchen-sandbox) is the test project. Write a small stage, run it at `--debug 2`, read `/kitchen:log` and `/kitchen:debrief`.
-6. **Record** what you learned: a gotcha row (`kitchen-behavior.md` for agent behavior), a decision record for a design choice.
+6. **Record** what you learned: a gotcha row (`kitchen-behavior.md` for agent behavior), a decision record for a design choice, findings from a chat in `analysis/` (named `<chat>-chat-findings-<YYYY-MM-DD-HH-MM>.md`, added to its index and summary).
 
 ## Releasing
 
 1. Bump `version` in `plugins/kitchen/.claude-plugin/plugin.json` in every PR that changes the plugin. Every log line carries the version, so behavior changes trace back to a release.
-2. Branch, PR with a Conventional Commits title, required checks `PR title` and `checks`, squash merge.
-3. In each project: `/plugin marketplace update agent-kitchen`, check the version in `/plugin` (use "Update now" if it lags), `/reload-plugins`, restart `claude` for status line changes.
-4. Never update the plugin in the middle of a stage: finish or stop the stage first.
+2. Add the version to `CHANGELOG.md`, one line per part it touched, and move anything from `Unreleased` into it. `npm test` fails without the entry.
+3. Branch, PR with a Conventional Commits title, required checks `PR title` and `checks`, squash merge.
+4. In each project, after the merge (the patch hand-over ends with these steps):
+   1. `/plugin marketplace update agent-kitchen`
+   2. `/plugin` → `kitchen`: check the version; if it is old, choose "Update now"
+   3. `/reload-plugins`
+
+   Restart `claude` when the status line changed.
+5. Never update the plugin in the middle of a stage: finish or stop the stage first.
 
 ## Conventions
 
